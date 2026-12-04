@@ -163,7 +163,20 @@
 
       <button onclick="lockApp()" class="w-full glass rounded-2xl p-3 mt-4 text-sm font-bold" style="color:#FCA5A5">🔒 قفل التطبيق</button>
 
-      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 1.0</div>
+      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.0</div>
+    </aside>
+  </div>
+
+  <!-- ===== Rooms side panel ===== -->
+  <div id="roomsWrap" class="fixed inset-0 z-40 hidden">
+    <div class="absolute inset-0 bg-black/60" onclick="toggleRoomsPanel(false)"></div>
+    <aside class="absolute top-0 right-0 h-full w-[300px] max-w-[86vw] p-4 overflow-y-auto" style="background:linear-gradient(180deg,#1a0b30,#12081f);border-left:1px solid rgba(139,92,246,.3)">
+      <div class="flex items-center justify-between mb-4">
+        <div class="font-extrabold">🚪 غرف الدردشة الجماعية</div>
+        <button onclick="toggleRoomsPanel(false)" class="glass rounded-lg px-2 py-1 text-sm">✕</button>
+      </div>
+      <p class="text-xs text-violet-200/75 leading-6 mb-3">الغرفة العامة تجمع كل الحسابات. وغرفة كل عائلة تجمع حساباتها وحدها: غرفة ميوز لحسابات ميوز فقط، وغرفة إنستنكت لحسابات إنستنكت فقط.</p>
+      <div id="roomsList" class="space-y-2"></div>
     </aside>
   </div>
 
@@ -202,6 +215,7 @@
         <button onclick="refreshHome()" class="text-xs text-cyan-300">↻ تحديث</button>
       </div>
       <div id="homeFeed" class="space-y-2"></div>
+      <div class="section-tools" data-sec="home"></div>
     </section>
 
     <!-- ACCOUNTS -->
@@ -212,22 +226,28 @@
       </div>
       <p class="text-xs text-violet-200/75 leading-6 mb-3">الحساب الرئيسي مميّز بالذهبي ولا يُحذف. «بانتظار التفعيل» تعني أن البطاقة جاهزة والحساب يحيا فعلياً متى سُجّلت جلسته وشُغّل وكيله.</p>
       <div id="accountsList" class="space-y-3"></div>
+      <div class="section-tools" data-sec="accounts"></div>
     </section>
 
     <!-- GROUP CHAT -->
     <section id="screen-group" class="screen">
+      <div id="roomChips" class="flex gap-2 mb-3 flex-wrap"></div>
       <div class="glass rounded-2xl p-3 mb-3 flex items-center justify-between">
         <div>
-          <div class="font-extrabold">💬 الدردشة الجماعية</div>
-          <div class="text-[11px] text-violet-200/75">المدير يحدد من ينضم إلى هذه الدردشة</div>
+          <div class="font-extrabold" id="groupRoomTitle">💬 الدردشة الجماعية</div>
+          <div class="text-[11px] text-violet-200/75" id="groupRoomSub">المدير يحدد من ينضم إلى هذه الدردشة</div>
         </div>
-        <button onclick="loadGroup(true)" class="text-xs text-cyan-300">↻ تحديث</button>
+        <div class="flex gap-2 shrink-0">
+          <button onclick="toggleRoomsPanel(true)" class="glass rounded-lg px-2.5 py-1.5 text-xs">🚪 الغرف</button>
+          <button onclick="loadGroup(true)" class="text-xs text-cyan-300">↻ تحديث</button>
+        </div>
       </div>
       <div id="groupMsgs" class="space-y-3 pb-2 min-h-[40vh]"></div>
       <div class="sticky bottom-24 glass rounded-2xl p-2 flex gap-2 items-end">
         <textarea id="groupInput" rows="1" placeholder="اكتب رسالتك… استخدم @الاسم لاستدعاء حساب" class="flex-1 bg-white/5 border border-violet-400/25 rounded-xl px-3 py-2 text-sm resize-none max-h-28"></textarea>
         <button onclick="sendGroup()" class="aurora-bg text-white font-bold rounded-xl px-4 py-2 text-sm shrink-0">إرسال ➤</button>
       </div>
+      <div class="section-tools" data-sec="group"></div>
     </section>
 
     <!-- TASKS -->
@@ -235,13 +255,15 @@
       <div class="font-extrabold text-lg mb-3">📋 المهام</div>
       <div class="glass rounded-2xl p-3 mb-4">
         <div class="text-sm font-bold mb-2">➕ مهمة جديدة</div>
-        <input id="taskTitle" type="text" placeholder="عنوان المهمة" class="w-full bg-white/5 border border-violet-400/25 rounded-xl px-3 py-2 text-sm mb-2">
+        <div id="taskEditBar" class="hidden text-xs font-bold rounded-xl px-3 py-2 mb-2" style="background:rgba(245,196,81,.15);color:#F5C451;border:1px solid rgba(245,196,81,.4)">✏️ وضع التعديل — عدّل النص أو المُوكَّل إليه ثم «حفظ التعديل» <button onclick="cancelTaskEdit()" class="underline mr-2">إلغاء التعديل</button></div>
+        <textarea id="taskTitle" rows="2" placeholder="عنوان المهمة — اكتب بحرّية، المربع يتمدد مع النص" class="w-full bg-white/5 border border-violet-400/25 rounded-xl px-3 py-2 text-sm mb-2 resize-none overflow-hidden" style="min-height:52px"></textarea>
         <div class="flex gap-2">
           <select id="taskAccount" class="flex-1 bg-white/5 border border-violet-400/25 rounded-xl px-3 py-2 text-sm"></select>
-          <button onclick="addTask()" class="aurora-bg text-white font-bold rounded-xl px-4 py-2 text-sm">توكيل</button>
+          <button id="taskSubmitBtn" onclick="addTask()" class="aurora-bg text-white font-bold rounded-xl px-4 py-2 text-sm shrink-0">توكيل</button>
         </div>
       </div>
       <div id="tasksBoard" class="space-y-5"></div>
+      <div class="section-tools" data-sec="tasks"></div>
     </section>
 
     <!-- ACTIVITY -->
@@ -251,6 +273,7 @@
         <button onclick="renderActivity()" class="text-xs text-cyan-300">↻ تحديث</button>
       </div>
       <div id="activityFeed" class="space-y-2"></div>
+      <div class="section-tools" data-sec="activity"></div>
     </section>
 
   </main>

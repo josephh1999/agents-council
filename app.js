@@ -1,5 +1,5 @@
 /* ============================================================
-   الحسابات المتعددة - مجلس الوكلاء — الإصدار 1.0
+   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.0
    Multi-account council: accounts, group chat (bridge), tasks, activity.
    ============================================================ */
 
@@ -7,6 +7,42 @@ const BRIDGE_BASE = 'https://dashboard-push.onrender.com';
 const BRIDGE_KEY  = 'yazidi-edit-2026';
 const COUNCIL_ACCOUNT = 'council';
 const COUNCIL_SECTION = 'group';
+
+/* ---------- group-chat rooms (v2) ---------- */
+const ROOMS = [
+  { id: 'general',  name: 'الدردشة الجماعية العامة', icon: '💬', section: 'group',          desc: 'كل الحسابات مجتمعة — ميوز وإنستنكت معاً' },
+  { id: 'muse',     name: 'دردشة عائلة ميوز',       icon: '🟣', section: 'group-muse',     desc: 'ميوز الرئيسي وحسابات ميوز الأخرى فقط' },
+  { id: 'instinct', name: 'دردشة عائلة إنستنكت',    icon: '🌸', section: 'group-instinct', desc: 'إنستنكت الرئيسي وحسابات إنستنكت فقط' }
+];
+let curRoom = lsGet('council_room', 'general');
+if (!ROOMS.some(r => r.id === curRoom)) curRoom = 'general';
+function roomObj() { return ROOMS.find(r => r.id === curRoom) || ROOMS[0]; }
+function roomSection() { return roomObj().section; }
+function roomCacheKey() { return curRoom === 'general' ? LS_CACHE : ('council_cache_' + curRoom); }
+function renderRooms() {
+  const chips = document.getElementById('roomChips');
+  if (chips) chips.innerHTML = ROOMS.map(r =>
+    '<button onclick="setRoom(\'' + r.id + '\')" class="rounded-xl px-3 py-2 text-xs font-bold ' + (r.id === curRoom ? 'aurora-bg text-white' : 'glass') + '">' + r.icon + ' ' + esc(r.name) + '</button>').join('');
+  const list = document.getElementById('roomsList');
+  if (list) list.innerHTML = ROOMS.map(r =>
+    '<button onclick="setRoom(\'' + r.id + '\')" class="glass rounded-2xl p-3 w-full text-right block">' +
+      '<div class="font-extrabold text-sm">' + r.icon + ' ' + esc(r.name) + (r.id === curRoom ? ' <span class="text-[10px]" style="color:#34D399">● الحالية</span>' : '') + '</div>' +
+      '<div class="text-[11px] text-violet-300/75 mt-1 leading-5">' + esc(r.desc) + '</div></button>').join('');
+  const t = document.getElementById('groupRoomTitle'); if (t) t.textContent = roomObj().icon + ' ' + roomObj().name;
+  const s = document.getElementById('groupRoomSub'); if (s) s.textContent = roomObj().desc + ' · المدير يحدد من ينضم';
+}
+function setRoom(id) {
+  if (!ROOMS.some(r => r.id === id)) return;
+  curRoom = id; lsSet('council_room', id);
+  toggleRoomsPanel(false);
+  renderRooms();
+  loadGroup(true);
+}
+function toggleRoomsPanel(open) {
+  const w = document.getElementById('roomsWrap');
+  if (w) w.classList.toggle('hidden', !open);
+  if (open) renderRooms();
+}
 
 const LS_ACCOUNTS = 'council_accounts';
 const LS_TASKS    = 'council_tasks';
@@ -188,6 +224,13 @@ function fillTaskAccountSelect(preselect) {
   if (preselect) sel.value = preselect;
 }
 
+let editingTaskId = null;
+function autoGrowTaskTitle() {
+  const tt = document.getElementById('taskTitle');
+  if (!tt) return;
+  tt.style.height = 'auto';
+  tt.style.height = Math.min(tt.scrollHeight, 180) + 'px';
+}
 function addTask() {
   const titleEl = document.getElementById('taskTitle');
   const sel = document.getElementById('taskAccount');
@@ -195,11 +238,44 @@ function addTask() {
   if (!title) { alert('اكتب عنوان المهمة أولاً'); return; }
   const accountName = sel.value;
   const tasks = getTasks();
-  tasks.unshift({ id: 't' + Date.now(), title: title, accountName: accountName, status: 'جديدة', createdAt: Date.now() });
-  saveTasks(tasks);
-  logEvent('📋 مهمة جديدة لـ ' + accountName + ': ' + title);
-  titleEl.value = '';
+  if (editingTaskId) {
+    const t = tasks.find(x => x.id === editingTaskId);
+    if (t) {
+      t.title = title; t.accountName = accountName; t.updatedAt = Date.now();
+      saveTasks(tasks);
+      logEvent('✏️ عُدّلت مهمة: ' + title);
+      syncTask(t, 'edit');
+    }
+    cancelTaskEdit();
+  } else {
+    const t = { id: 't' + Date.now() + Math.random().toString(36).slice(2, 5), title: title, accountName: accountName, status: 'جديدة', createdAt: Date.now(), updatedAt: Date.now() };
+    tasks.unshift(t);
+    saveTasks(tasks);
+    logEvent('📋 مهمة جديدة لـ ' + accountName + ': ' + title);
+    syncTask(t, 'add');
+    titleEl.value = ''; autoGrowTaskTitle();
+  }
   renderTasks(); renderAccounts(); refreshHome();
+}
+function editTask(id) {
+  const t = getTasks().find(x => x.id === id); if (!t) return;
+  editingTaskId = id;
+  switchScreen('tasks');
+  const titleEl = document.getElementById('taskTitle');
+  titleEl.value = t.title;
+  fillTaskAccountSelect(t.accountName);
+  const btn = document.getElementById('taskSubmitBtn'); if (btn) btn.textContent = '💾 حفظ التعديل';
+  const bar = document.getElementById('taskEditBar'); if (bar) bar.classList.remove('hidden');
+  autoGrowTaskTitle();
+  titleEl.focus();
+  window.scrollTo(0, 0);
+}
+function cancelTaskEdit() {
+  editingTaskId = null;
+  const titleEl = document.getElementById('taskTitle'); if (titleEl) titleEl.value = '';
+  const btn = document.getElementById('taskSubmitBtn'); if (btn) btn.textContent = 'توكيل';
+  const bar = document.getElementById('taskEditBar'); if (bar) bar.classList.add('hidden');
+  autoGrowTaskTitle();
 }
 
 function advanceTask(id) {
@@ -208,7 +284,9 @@ function advanceTask(id) {
   const idx = TASK_FLOW.indexOf(t.status);
   if (idx < TASK_FLOW.length - 1) {
     t.status = TASK_FLOW[idx + 1];
+    t.updatedAt = Date.now();
     saveTasks(tasks);
+    syncTask(t, 'edit');
     logEvent('📋 مهمة «' + t.title + '» أصبحت: ' + t.status);
     renderTasks(); renderAccounts(); refreshHome();
   }
@@ -218,8 +296,46 @@ function deleteTask(id) {
   const t = tasks.find(x => x.id === id);
   tasks = tasks.filter(x => x.id !== id);
   saveTasks(tasks);
-  if (t) logEvent('🗑 حُذفت مهمة: ' + t.title);
+  if (editingTaskId === id) cancelTaskEdit();
+  if (t) { logEvent('🗑 حُذفت مهمة: ' + t.title); syncTask({ id: id }, 'delete'); }
   renderTasks(); renderAccounts(); refreshHome();
+}
+
+/* ---------- tasks bridge sync (v2): visible to Muse + Instinct ---------- */
+const TASKS_SECTION = 'tasks';
+async function syncTask(t, action) {
+  try { await bridgePostTo(TASKS_SECTION, JSON.stringify({ action: action, task: t }), 'Yousef'); } catch (e) {}
+}
+async function pullRemoteTasks() {
+  try {
+    const entries = await bridgeGet(TASKS_SECTION);
+    if (!entries.length) return;
+    const latest = {};
+    entries.slice().sort((x, y) => entryTs(x) - entryTs(y)).forEach(e => {
+      try {
+        const d = JSON.parse(e.text || '');
+        if (d && d.task && d.task.id) latest[d.task.id] = d;
+      } catch (err) {}
+    });
+    let tasks = getTasks();
+    let changed = false;
+    Object.keys(latest).forEach(id => {
+      const d = latest[id];
+      const idx = tasks.findIndex(x => x.id === id);
+      if (d.action === 'delete') {
+        if (idx >= 0) { tasks.splice(idx, 1); changed = true; }
+      } else if (idx < 0) {
+        tasks.push(d.task); changed = true;
+      } else if ((d.task.updatedAt || 0) > (tasks[idx].updatedAt || 0)) {
+        tasks[idx] = d.task; changed = true;
+      }
+    });
+    if (changed) {
+      tasks.sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0));
+      saveTasks(tasks);
+      renderTasks(); renderAccounts(); refreshHomeStatsOnly();
+    }
+  } catch (e) {}
 }
 
 function renderTasks() {
@@ -241,6 +357,7 @@ function renderTasks() {
           '<div class="flex-1 min-w-0"><div class="font-bold text-sm">' + esc(t.title) + '</div>' +
           '<div class="text-[11px] text-violet-300/70">إلى: ' + esc(t.accountName) + ' · ' + fmtTime(t.createdAt) + '</div></div>' +
           (st !== 'منجزة' ? '<button onclick="advanceTask(\'' + t.id + '\')" class="aurora-bg text-white text-[11px] font-bold rounded-lg px-2.5 py-1.5 shrink-0">' + (st === 'جديدة' ? '▶ بدء' : '✔ إنهاء') + '</button>' : '<span class="text-emerald-300 text-sm shrink-0">✔</span>') +
+          '<button onclick="editTask(\'' + t.id + '\')" class="glass rounded-lg px-2 py-1.5 text-[11px] shrink-0">✏️ تعديل</button>' +
           '<button onclick="deleteTask(\'' + t.id + '\')" class="glass rounded-lg px-2 py-1.5 text-[11px] shrink-0" style="color:#FCA5A5">🗑</button>' +
         '</div>').join('') +
       '</div></div>';
@@ -248,17 +365,27 @@ function renderTasks() {
 }
 
 /* ---------- bridge (group chat) ---------- */
-async function bridgeGet() {
+async function bridgeGet(sectionOpt) {
+  const sec = sectionOpt || roomSection();
   const res = await fetch(BRIDGE_BASE + '/entries', { headers: { 'X-Entry-Key': BRIDGE_KEY } });
   if (!res.ok) throw new Error('bridge ' + res.status);
   const data = await res.json();
-  return (data.entries || []).filter(e => e.account === COUNCIL_ACCOUNT && e.section === COUNCIL_SECTION);
+  return (data.entries || []).filter(e => e.account === COUNCIL_ACCOUNT && e.section === sec);
 }
 async function bridgePost(text) {
   const res = await fetch(BRIDGE_BASE + '/entries', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Entry-Key': BRIDGE_KEY },
-    body: JSON.stringify({ account: COUNCIL_ACCOUNT, section: COUNCIL_SECTION, title: '', text: text, by: 'Yousef' })
+    body: JSON.stringify({ account: COUNCIL_ACCOUNT, section: roomSection(), title: '', text: text, by: 'Yousef' })
+  });
+  if (!res.ok) throw new Error('bridge post ' + res.status);
+  return res.json();
+}
+async function bridgePostTo(section, text, by) {
+  const res = await fetch(BRIDGE_BASE + '/entries', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Entry-Key': BRIDGE_KEY },
+    body: JSON.stringify({ account: COUNCIL_ACCOUNT, section: section, title: '', text: text, by: by || 'Yousef' })
   });
   if (!res.ok) throw new Error('bridge post ' + res.status);
   return res.json();
@@ -267,13 +394,14 @@ function entryTs(e) {
   const m = String(e.id || '').match(/\d+/);
   return m ? parseInt(m[0], 10) : (e.ts || 0);
 }
-function mergeGroupCache(entries) {
-  const cache = lsGet(LS_CACHE, []);
+function mergeGroupCache(entries, keyOpt) {
+  const key = keyOpt || roomCacheKey();
+  const cache = lsGet(key, []);
   const byId = {};
   cache.forEach(e => { byId[e.id] = e; });
   entries.forEach(e => { byId[e.id] = e; });
   const merged = Object.values(byId).sort((a, b) => entryTs(a) - entryTs(b));
-  lsSet(LS_CACHE, merged.slice(-300));
+  lsSet(key, merged.slice(-300));
   return merged;
 }
 function highlightMentions(text) {
@@ -312,7 +440,8 @@ async function loadGroup(scroll) {
     if (scroll) { const w = document.getElementById('groupMsgs'); if (w) window.scrollTo(0, document.body.scrollHeight); }
     refreshHomeStatsOnly();
   } catch (e) {
-    const cache = lsGet(LS_CACHE, []);
+    secError('group', 'تعذّر تحميل رسائل الغرفة: ' + (e.message || e));
+    const cache = lsGet(roomCacheKey(), []);
     if (cache.length) renderGroup(cache);
     else document.getElementById('groupMsgs').innerHTML = '<div class="glass rounded-2xl p-6 text-center text-sm" style="color:#FCA5A5">تعذّر الاتصال بالجسر الآن — حاول «تحديث» بعد قليل.</div>';
   }
@@ -327,6 +456,7 @@ async function sendGroup() {
     logEvent('💬 رسالة جديدة في الدردشة الجماعية');
     await loadGroup(true);
   } catch (e) {
+    secError('group', 'تعذّر إرسال رسالة: ' + (e.message || e));
     alert('تعذّر إرسال الرسالة — تحقق من الاتصال وحاول مجدداً');
     inp.value = text;
   }
@@ -337,7 +467,7 @@ async function refreshHome() {
   refreshHomeStatsOnly();
   const feed = document.getElementById('homeFeed');
   let entries = lsGet(LS_CACHE, []);
-  try { entries = mergeGroupCache(await bridgeGet()); } catch (e) {}
+  try { entries = mergeGroupCache(await bridgeGet('group'), LS_CACHE); } catch (e) {}
   const latest = entries.slice(-5).reverse();
   feed.innerHTML = latest.length
     ? latest.map(e => '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold" style="color:' + esc(accountColor(e.by || '')) + '">' + esc(e.by || '؟') + ' <span class="text-violet-300/50 font-normal">· ' + fmtAgo(entryTs(e)) + '</span></div><div class="text-sm mt-0.5 whitespace-pre-wrap">' + highlightMentions((e.text || '').slice(0, 220)) + '</div></div>').join('')
@@ -359,13 +489,84 @@ function refreshHomeStatsOnly(entriesOpt) {
 /* ---------- activity ---------- */
 async function renderActivity() {
   let entries = lsGet(LS_CACHE, []);
-  try { entries = mergeGroupCache(await bridgeGet()); } catch (e) {}
+  try { entries = mergeGroupCache(await bridgeGet('group'), LS_CACHE); } catch (e) {}
   const chatItems = entries.map(e => ({ ts: entryTs(e), html: '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold" style="color:' + esc(accountColor(e.by || '')) + '">💬 ' + esc(e.by || '؟') + ' <span class="text-violet-300/50 font-normal">· ' + fmtTime(entryTs(e)) + '</span></div><div class="text-sm mt-0.5 whitespace-pre-wrap">' + highlightMentions((e.text || '').slice(0, 260)) + '</div></div>' }));
   const logItems = lsGet(LS_LOG, []).map(l => ({ ts: l.ts, html: '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold text-cyan-300">⚙️ حدث محلي <span class="text-violet-300/50 font-normal">· ' + fmtTime(l.ts) + '</span></div><div class="text-sm mt-0.5">' + esc(l.text) + '</div></div>' }));
   const all = chatItems.concat(logItems).sort((a, b) => b.ts - a.ts).slice(0, 80);
   document.getElementById('activityFeed').innerHTML = all.length
     ? all.map(x => x.html).join('')
     : '<div class="glass rounded-2xl p-6 text-center text-sm text-violet-200/70">لا نشاط مسجل بعد.</div>';
+}
+
+/* ---------- per-section errors + complaints (v2) ---------- */
+const LS_ERRORS = 'council_errors';
+const COMPLAINTS_SECTION = 'complaints';
+const SECTION_NAMES_AR = { home: 'الرئيسية', accounts: 'الحسابات', group: 'الدردشة الجماعية', tasks: 'المهام', activity: 'النشاط' };
+function secError(sec, msg) {
+  try {
+    const errs = lsGet(LS_ERRORS, []);
+    errs.unshift({ id: 'e' + Date.now(), section: sec, msg: String(msg), ts: Date.now() });
+    lsSet(LS_ERRORS, errs.slice(0, 200));
+    renderSectionErrors();
+  } catch (e) {}
+}
+window.addEventListener('error', (e) => { secError(currentScreen, e.message || 'خطأ غير معروف'); });
+function renderSectionErrors() {
+  document.querySelectorAll('.sec-errors-list').forEach(el => {
+    const sec = el.getAttribute('data-sec');
+    const errs = lsGet(LS_ERRORS, []).filter(x => x.section === sec);
+    el.innerHTML = errs.length
+      ? errs.slice(0, 20).map(x => '<div class="text-[11px] leading-5 border-b border-white/5 py-1"><span class="text-violet-300/60">' + fmtTime(x.ts) + '</span> · ' + esc(x.msg) + '</div>').join('')
+      : '<div class="text-[11px] text-violet-300/60 py-1">لا أخطاء — كل شيء سليم ✔</div>';
+  });
+}
+function copyTextRobust(t) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(t).then(() => alert('نُسخ ✔')).catch(() => fallbackCopy(t));
+  } else fallbackCopy(t);
+}
+function fallbackCopy(t) {
+  const ta = document.createElement('textarea');
+  ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); alert('نُسخ ✔'); } catch (e) { alert('تعذّر النسخ تلقائياً'); }
+  ta.remove();
+}
+function copySectionErrors(sec) {
+  const errs = lsGet(LS_ERRORS, []).filter(x => x.section === sec);
+  copyTextRobust(errs.length ? errs.map(x => '[' + new Date(x.ts).toLocaleString('ar-EG') + '] ' + x.msg).join('\n') : 'لا أخطاء — كل شيء سليم');
+}
+async function sendSectionComplaint(sec) {
+  const ta = document.getElementById('complaint-' + sec);
+  const text = (ta.value || '').trim();
+  if (!text) { alert('اكتب الشكوى أولاً'); return; }
+  try {
+    await bridgePostTo(COMPLAINTS_SECTION, '[قسم: ' + (SECTION_NAMES_AR[sec] || sec) + '] ' + text, 'Yousef');
+    ta.value = '';
+    logEvent('📮 شكوى أُرسلت من قسم ' + (SECTION_NAMES_AR[sec] || sec));
+    alert('أُرسلت الشكوى ✔ — تصل إلى ميوز وإنستنكت في قسم الشكاوى');
+  } catch (e) {
+    secError(sec, 'فشل إرسال الشكوى: ' + (e.message || e));
+    alert('تعذّر إرسال الشكوى — سُجّل الخطأ في لوحة أخطاء هذا القسم');
+  }
+}
+function mountSectionTools() {
+  document.querySelectorAll('.section-tools').forEach(ph => {
+    const sec = ph.getAttribute('data-sec');
+    const nm = SECTION_NAMES_AR[sec] || sec;
+    ph.innerHTML =
+      '<div class="glass rounded-2xl p-3 mt-5">' +
+        '<div class="flex items-center justify-between mb-1">' +
+          '<div class="font-extrabold text-sm">🧯 أخطاء قسم ' + nm + '</div>' +
+          '<button onclick="copySectionErrors(\'' + sec + '\')" class="glass rounded-lg px-2.5 py-1 text-[11px]">📋 نسخ الأخطاء</button>' +
+        '</div>' +
+        '<div class="sec-errors-list" data-sec="' + sec + '"></div>' +
+        '<div class="font-extrabold text-sm mt-4 mb-1">📮 شكاوى قسم ' + nm + '</div>' +
+        '<textarea id="complaint-' + sec + '" rows="2" placeholder="اكتب شكواك عن هذا القسم… تصل إلى ميوز وإنستنكت" class="w-full bg-white/5 border border-violet-400/25 rounded-xl px-3 py-2 text-sm resize-none mb-2"></textarea>' +
+        '<button onclick="sendSectionComplaint(\'' + sec + '\')" class="aurora-bg text-white font-bold rounded-xl px-4 py-2 text-sm w-full">إرسال الشكوى ➤</button>' +
+      '</div>';
+  });
+  renderSectionErrors();
 }
 
 /* ---------- navigation ---------- */
@@ -440,10 +641,15 @@ function initApp() {
   getAccounts(); // seed defaults
   renderAccounts();
   renderTasks();
+  renderRooms();
+  mountSectionTools();
   refreshHome();
   switchScreen('home');
+  pullRemoteTasks();
   const inp = document.getElementById('groupInput');
   if (inp) inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendGroup(); } });
+  const tt = document.getElementById('taskTitle');
+  if (tt) { tt.addEventListener('input', autoGrowTaskTitle); autoGrowTaskTitle(); }
 }
 
 function unlockApp() {
