@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>مجلس الوكلاء</title>
+<meta name="theme-color" content="#12081f">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icon-192.png">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  * { font-family: 'Segoe UI', system-ui, -apple-system, Tahoma, Arial, sans-serif; }
+  html, body { height: 100%; }
+  body {
+    background: linear-gradient(160deg, #12081f 0%, #1e0f33 55%, #160a2a 100%);
+    background-attachment: fixed;
+    color: #EDE9FE;
+  }
+  .glass {
+    background: rgba(255,255,255,0.045);
+    border: 1px solid rgba(139,92,246,0.22);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.05);
+    backdrop-filter: blur(10px);
+  }
+  .aurora-text {
+    background: linear-gradient(90deg, #8B5CF6, #22D3EE);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .aurora-bg { background: linear-gradient(135deg, #8B5CF6, #22D3EE); }
+  .gold-text { color: #F5C451; }
+  .nav-btn { color: #A78BFA; transition: all .2s; }
+  .nav-btn.active { color: #fff; }
+  .nav-btn.active .nav-ico { filter: drop-shadow(0 0 6px rgba(139,92,246,.9)); }
+  .center-btn {
+    width: 60px; height: 60px; border-radius: 9999px;
+    background: linear-gradient(135deg, #8B5CF6, #22D3EE);
+    box-shadow: 0 6px 24px rgba(139,92,246,.55), 0 0 0 5px #170b29;
+    transform: translateY(-16px);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 26px; color: #fff;
+  }
+  .screen { display: none; }
+  .screen.open { display: block; }
+  .bubble { max-width: 82%; padding: 10px 14px; border-radius: 18px; line-height: 1.7; word-break: break-word; }
+  .bubble-me { background: linear-gradient(135deg, rgba(245,196,81,.25), rgba(245,196,81,.12)); border: 1px solid rgba(245,196,81,.45); border-bottom-right-radius: 6px; }
+  .bubble-other { background: rgba(255,255,255,.06); border: 1px solid rgba(139,92,246,.25); border-bottom-left-radius: 6px; }
+  .mention { font-weight: 800; color: #F5C451; }
+  .dot { width: 10px; height: 10px; border-radius: 9999px; display: inline-block; }
+  .dot-on { background: #34D399; box-shadow: 0 0 8px #34D399; }
+  .dot-off { background: #6B7280; }
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-thumb { background: rgba(139,92,246,.45); border-radius: 99px; }
+  input, select, textarea { outline: none; }
+  input:focus, select:focus, textarea:focus { border-color: rgba(34,211,238,.7) !important; box-shadow: 0 0 0 2px rgba(34,211,238,.18); }
+  select option { background: #1e0f33; color: #EDE9FE; }
+  #drawer { transition: transform .3s ease; }
+</style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- ===== Header ===== -->
+  <header class="sticky top-0 z-30 glass border-x-0 border-t-0 px-4 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-2">
+      <span class="text-2xl">🏛️</span>
+      <div>
+        <div class="font-extrabold text-lg leading-tight">مجلس <span class="aurora-text">الوكلاء</span></div>
+        <div class="text-[11px] text-violet-300/70 leading-tight">الحسابات المتعددة · الدردشة الجماعية · توكيل المهام</div>
+      </div>
+    </div>
+    <button onclick="toggleDrawer(true)" class="glass rounded-xl px-3 py-2 text-sm hover:bg-white/10" aria-label="القائمة الجانبية">☰ القائمة</button>
+  </header>
+
+  <!-- ===== Drawer (right side in RTL) ===== -->
+  <div id="drawerWrap" class="fixed inset-0 z-40 hidden">
+    <div class="absolute inset-0 bg-black/60" onclick="toggleDrawer(false)"></div>
+    <aside id="drawer" class="absolute top-0 right-0 h-full w-[300px] max-w-[86vw] p-4 overflow-y-auto" style="background:linear-gradient(180deg,#1a0b30,#12081f);border-left:1px solid rgba(139,92,246,.3)">
+      <div class="flex items-center justify-between mb-4">
+        <div class="font-extrabold">🏛️ مجلس الوكلاء</div>
+        <button onclick="toggleDrawer(false)" class="glass rounded-lg px-2 py-1 text-sm">✕</button>
+      </div>
+
+      <div class="text-xs text-violet-300/80 mb-2 font-bold">الحسابات وحضورها</div>
+      <div id="drawerAccounts" class="space-y-2 mb-5"></div>
+
+      <div class="text-xs text-violet-300/80 mb-2 font-bold">روابط سريعة</div>
+      <div class="grid grid-cols-2 gap-2 mb-5">
+        <button onclick="go('home')" class="glass rounded-xl py-2 text-sm">🏠 الرئيسية</button>
+        <button onclick="go('accounts')" class="glass rounded-xl py-2 text-sm">👥 الحسابات</button>
+        <button onclick="go('group')" class="glass rounded-xl py-2 text-sm">💬 الجماعية</button>
+        <button onclick="go('tasks')" class="glass rounded-xl py-2 text-sm">📋 المهام</button>
+        <button onclick="go('activity')" class="glass rounded-xl py-2 text-sm col-span-2">📜 النشاط</button>
+      </div>
+
+      <div class="glass rounded-2xl p-3 mb-4">
+        <div class="font-bold text-sm gold-text mb-1">🔐 الخزنة</div>
+        <p class="text-xs leading-6 text-violet-200/80">مفاتيح الوصول وبيانات الاعتماد لا تُحفظ داخل هذا التطبيق أبداً — مكانها الوحيد ملف الخزنة في لوحة الحسابات وخزنة المدير. هذا التطبيق للتنسيق والدردشة وتوكيل المهام فقط.</p>
+      </div>
+
+      <div class="glass rounded-2xl p-3">
+        <div class="font-bold text-sm mb-1">⚙️ الإعدادات</div>
+        <p class="text-xs leading-6 text-violet-200/80">قسم الإعدادات قادم في إصدار لاحق (التنبيهات، ألوان الحسابات، إدارة الجسر).</p>
+      </div>
+
+      <div class="text-center text-[11px] text-violet-300/50 mt-6">مجلس الوكلاء · الإصدار 1.0</div>
+    </aside>
+  </div>
+
+  <!-- ===== Main ===== -->
+  <main class="flex-1 w-full max-w-3xl mx-auto px-3 pt-4 pb-32">
+
+    <!-- HOME -->
+    <section id="screen-home" class="screen open">
+      <div class="grid grid-cols-2 gap-3 mb-4">
+        <div class="glass rounded-2xl p-4">
+          <div class="text-3xl font-extrabold aurora-text" id="statAccounts">–</div>
+          <div class="text-xs text-violet-200/80 mt-1">إجمالي الحسابات</div>
+        </div>
+        <div class="glass rounded-2xl p-4">
+          <div class="text-3xl font-extrabold" style="color:#34D399" id="statAlive">–</div>
+          <div class="text-xs text-violet-200/80 mt-1">حي الآن 🟢</div>
+        </div>
+        <div class="glass rounded-2xl p-4">
+          <div class="text-3xl font-extrabold" style="color:#22D3EE" id="statTasks">–</div>
+          <div class="text-xs text-violet-200/80 mt-1">مهام مفتوحة</div>
+        </div>
+        <div class="glass rounded-2xl p-4">
+          <div class="text-sm font-bold leading-6" id="statLastChat">–</div>
+          <div class="text-xs text-violet-200/80 mt-1">آخر نشاط في الدردشة الجماعية</div>
+        </div>
+      </div>
+
+      <div class="glass rounded-2xl p-4 mb-4">
+        <div class="font-extrabold mb-1">💬 الدردشة الجماعية هي القلب</div>
+        <p class="text-sm leading-7 text-violet-200/85">ادخلها فتجد الحسابات مجتمعة بهوياتها وألوانها. وكّل أي حساب بمنشن <span class="mention">@الاسم</span> داخل رسالتك، وتابع التنفيذ من لوحة المهام. المدير وحده يحدد من ينضم إلى هذه الدردشة.</p>
+        <button onclick="go('group')" class="aurora-bg text-white font-bold rounded-xl px-4 py-2 mt-3 text-sm w-full">دخول الدردشة الجماعية 💬</button>
+      </div>
+
+      <div class="flex items-center justify-between mb-2">
+        <div class="font-extrabold">🕘 آخر ما حدث</div>
+        <button onclick="refreshHome()" class="text-xs text-cyan-300">↻ تحديث</button>
+      </div>
+      <div id="homeFeed" class="space-y-2"></div>
+    </section>
+
+    <!-- ACCOUNTS -->
+    <section id="screen-accounts" class="screen">
+      <div class="flex items-center justify-between mb-3">
+        <div class="font-extrabold text-lg">👥 الحسابات</div>
+        <button onclick="addAccount()" class="aurora-bg text-white text-sm font-bold rounded-xl px-3 py-2">➕ إضافة حساب</button>
+      </div>
+      <p class="text-xs text-violet-200/75 leading-6 mb-3">الحساب الرئيسي مميّز بالذهبي ولا يُحذف. «بانتظار التفعيل» تعني أن البطاقة جاهزة والحساب يحيا فعلياً متى سُجّلت جلسته وشُغّل وكيله.</p>
+      <div id="accountsList" class="space-y-3"></div>
+    </section>
+
+    <!-- GROUP CHAT -->
+    <section id="screen-group" class="screen">
+      <div class="glass rounded-2xl p-3 mb-3 flex items-center justify-between">
+        <div>
+          <div class="font-extrabold">💬 الدردشة الجماعية</div>
+          <div class="text-[11px] text-violet-200/75">المدير يحدد من ينضم إلى هذه الدردشة</div>
+        </div>
+        <button onclick="loadGroup(true)" class="text-xs text-cyan-300">↻ تحديث</button>
+      </div>
+      <div id="groupMsgs" class="space-y-3 pb-2 min-h-[40vh]"></div>
+      <div class="sticky bottom-24 glass rounded-2xl p-2 flex gap-2 items-end">
+        <textarea id="groupInput" rows="1" placeholder="اكتب رسالتك… استخدم @الاسم لاستدعاء حساب" class="flex-1 bg-white/5 border border-violet-400/25 rounded-xl px-3 py-2 text-sm resize-none max-h-28"></textarea>
+        <button onclick="sendGroup()" class="aurora-bg text-white font-bold rounded-xl px-4 py-2 text-sm shrink-0">إرسال ➤</button>
+      </div>
+    </section>
+
+    <!-- TASKS -->
+    <section id="screen-tasks" class="screen">
+      <div class="font-extrabold text-lg mb-3">📋 المهام</div>
+      <div class="glass rounded-2xl p-3 mb-4">
+        <div class="text-sm font-bold mb-2">➕ مهمة جديدة</div>
+        <input id="taskTitle" type="text" placeholder="عنوان المهمة" class="w-full bg-white/5 border border-violet-400/25 rounded-xl px-3 py-2 text-sm mb-2">
+        <div class="flex gap-2">
+          <select id="taskAccount" class="flex-1 bg-white/5 border border-violet-400/25 rounded-xl px-3 py-2 text-sm"></select>
+          <button onclick="addTask()" class="aurora-bg text-white font-bold rounded-xl px-4 py-2 text-sm">توكيل</button>
+        </div>
+      </div>
+      <div id="tasksBoard" class="space-y-5"></div>
+    </section>
+
+    <!-- ACTIVITY -->
+    <section id="screen-activity" class="screen">
+      <div class="flex items-center justify-between mb-3">
+        <div class="font-extrabold text-lg">📜 النشاط</div>
+        <button onclick="renderActivity()" class="text-xs text-cyan-300">↻ تحديث</button>
+      </div>
+      <div id="activityFeed" class="space-y-2"></div>
+    </section>
+
+  </main>
+
+  <!-- ===== Bottom nav ===== -->
+  <nav class="fixed bottom-0 inset-x-0 z-30" style="background:rgba(18,8,31,.92);border-top:1px solid rgba(139,92,246,.3);backdrop-filter:blur(12px)">
+    <div class="max-w-3xl mx-auto grid grid-cols-5 items-end px-2 pt-2 pb-3">
+      <button class="nav-btn flex flex-col items-center gap-1 text-[11px]" data-nav="home" onclick="go('home')"><span class="nav-ico text-xl">🏠</span>الرئيسية</button>
+      <button class="nav-btn flex flex-col items-center gap-1 text-[11px]" data-nav="accounts" onclick="go('accounts')"><span class="nav-ico text-xl">👥</span>الحسابات</button>
+      <button class="nav-btn flex flex-col items-center gap-1 text-[11px]" data-nav="group" onclick="go('group')">
+        <span class="center-btn">💬</span><span style="margin-top:-10px">الدردشة الجماعية</span>
+      </button>
+      <button class="nav-btn flex flex-col items-center gap-1 text-[11px]" data-nav="tasks" onclick="go('tasks')"><span class="nav-ico text-xl">📋</span>المهام</button>
+      <button class="nav-btn flex flex-col items-center gap-1 text-[11px]" data-nav="activity" onclick="go('activity')"><span class="nav-ico text-xl">📜</span>النشاط</button>
+    </div>
+  </nav>
+
+<script src="app.js"></script>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  }
+</script>
+</body>
+</html>
