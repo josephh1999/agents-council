@@ -393,8 +393,50 @@ function toggleDrawer(open) {
   if (open) renderDrawerAccounts();
 }
 
-/* ---------- init ---------- */
-document.addEventListener('DOMContentLoaded', () => {
+/* ---------- auth gate (email + password lock, bridge recovery) ---------- */
+const LS_AUTH = 'council_auth';
+const SS_UNLOCKED = 'council_unlocked';
+const RESET_SECTION = 'council-reset';
+const RESET_CODE_SECTION = 'council-reset-code';
+
+async function sha256hex(str) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(str)));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+function getAuth() {
+  const a = lsGet(LS_AUTH, null);
+  return (a && a.email && a.hash) ? a : null;
+}
+function saveAuth(email, hash) { lsSet(LS_AUTH, { email: email, hash: hash }); }
+function validEmail(e) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e || '').trim()); }
+
+function showAuthView(name) {
+  ['authSetup', 'authLogin', 'authForgot'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('hidden');
+  });
+  const target = name === 'setup' ? 'authSetup' : (name === 'forgot' ? 'authForgot' : 'authLogin');
+  const el = document.getElementById(target);
+  if (el) el.classList.remove('hidden');
+  const auth = getAuth();
+  if (auth) {
+    const le = document.getElementById('loginEmail'); if (le) le.value = auth.email;
+    const fe = document.getElementById('forgotEmail'); if (fe) fe.value = auth.email;
+  }
+  if (name === 'forgot') {
+    const a = document.getElementById('forgotStepA'); if (a) a.classList.remove('hidden');
+    const b = document.getElementById('forgotStepB'); if (b) b.classList.add('hidden');
+    const fe2 = document.getElementById('forgotErr'); if (fe2) fe2.textContent = '';
+  }
+  if (name === 'login') {
+    const le2 = document.getElementById('loginErr'); if (le2) le2.textContent = '';
+  }
+}
+
+let appInitialized = false;
+function initApp() {
+  if (appInitialized) return;
+  appInitialized = true;
   getAccounts(); // seed defaults
   renderAccounts();
   renderTasks();
@@ -402,4 +444,139 @@ document.addEventListener('DOMContentLoaded', () => {
   switchScreen('home');
   const inp = document.getElementById('groupInput');
   if (inp) inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendGroup(); } });
-});
+}
+
+function unlockApp() {
+  try { sessionStorage.setItem(SS_UNLOCKED, '1'); } catch (e) {}
+  document.body.classList.remove('locked');
+  const gate = document.getElementById('authGate');
+  if (gate) gate.classList.add('hidden');
+  initApp();
+}
+
+function lockApp() {
+  try { sessionStorage.removeItem(SS_UNLOCKED); } catch (e) {}
+  location.reload();
+}
+
+function initAuth() {
+  const auth = getAuth();
+  let unlocked = false;
+  try { unlocked = sessionStorage.getItem(SS_UNLOCKED) === '1'; } catch (e) {}
+  if (auth && unlocked) { unlockApp(); return; }
+  if (!auth) showAuthView('setup');
+  else showAuthView('login');
+}
+
+async function authSetup() {
+  const email = (document.getElementById('setupEmail').value || '').trim();
+  const p1 = document.getElementById('setupPass').value || '';
+  const p2 = document.getElementById('setupPass2').value || '';
+  const err = document.getElementById('setupErr');
+  if (!validEmail(email)) { err.textContent = 'أدخل بريداً إلكترونياً صحيحاً'; return; }
+  if (p1.length < 6) { err.textContent = 'كلمة المرور يجب أن تكون ٦ أحرف فأكثر'; return; }
+  if (p1 !== p2) { err.textContent = 'تأكيد كلمة المرور غير مطابق لكلمة المرور'; return; }
+  err.textContent = '';
+  const hash = await sha256hex(p1);
+  saveAuth(email, hash);
+  logEvent('🔐 أُنشئ قفل التطبيق بالبريد وكلمة المرور');
+  unlockApp();
+}
+
+async function authLogin() {
+  const auth = getAuth();
+  if (!auth) { showAuthView('setup'); return; }
+  const p = document.getElementById('loginPass').value || '';
+  const err = document.getElementById('loginErr');
+  const hash = await sha256hex(p);
+  if (hash === auth.hash) {
+    err.textContent = '';
+    document.getElementById('loginPass').value = '';
+    unlockApp();
+  } else {
+    err.textContent = 'كلمة المرور غير صحيحة';
+  }
+}
+
+let resetState = { requestedAt: 0, code: null, timer: null, tries: 0 };
+
+async function authForgotSend() {
+  const auth = getAuth();
+  const email = (document.getElementById('forgotEmail').value || '').trim();
+  const err = document.getElementById('forgotErr');
+  if (!validEmail(email)) { err.textContent = 'أدخل بريداً إلكترونياً صحيحاً'; return; }
+  if (auth && email !== auth.email) { err.textContent = 'هذا البريد لا يطابق البريد المسجل في التطبيق'; return; }
+  err.textContent = '';
+  const btn = document.getElementById('forgotSendBtn');
+  btn.disabled = true; btn.textContent = 'جارٍ الإرسال…';
+  try {
+    const res = await fetch(BRIDGE_BASE + '/entries', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Entry-Key': BRIDGE_KEY },
+      body: JSON.stringify({ account: COUNCIL_ACCOUNT, section: RESET_SECTION, title: '', text: email, by: 'Yousef' })
+    });
+    if (!res.ok) throw new Error('bridge ' + res.status);
+  } catch (e) {
+    btn.disabled = false; btn.textContent = 'أرسل رمز الاستعادة إلى بريدي';
+    err.textContent = 'خادم الاستعادة غير متاح الآن، حاول لاحقاً';
+    return;
+  }
+  btn.disabled = false; btn.textContent = 'أرسل رمز الاستعادة إلى بريدي';
+  document.getElementById('forgotStepA').classList.add('hidden');
+  document.getElementById('forgotStepB').classList.remove('hidden');
+  document.getElementById('resetErr').textContent = '';
+  document.getElementById('resetInfo').textContent = '⏳ بانتظار وصول الرمز من الخادم…';
+  if (resetState.timer) clearTimeout(resetState.timer);
+  resetState = { requestedAt: Date.now(), code: null, timer: null, tries: 0 };
+  pollResetCode();
+}
+
+async function pollResetCode() {
+  resetState.tries++;
+  try {
+    const res = await fetch(BRIDGE_BASE + '/entries', { headers: { 'X-Entry-Key': BRIDGE_KEY } });
+    if (res.ok) {
+      const data = await res.json();
+      const mine = (data.entries || [])
+        .filter(e => e.account === COUNCIL_ACCOUNT && e.section === RESET_CODE_SECTION && entryTs(e) >= resetState.requestedAt)
+        .sort((a, b) => entryTs(b) - entryTs(a));
+      for (const e of mine) {
+        const m = String(e.text || '').match(/\d{6}/);
+        if (m) { resetState.code = m[0]; break; }
+      }
+    }
+  } catch (e) { /* server unreachable — keep polling until timeout */ }
+  const info = document.getElementById('resetInfo');
+  if (resetState.code) {
+    if (info) info.textContent = '✔ وصل الرمز — أدخله أعلاه مع كلمة المرور الجديدة.';
+    return;
+  }
+  if (resetState.tries >= 36) {
+    if (info) info.textContent = 'لم يصل الرمز بعد — تأكد أن الخادم يعمل ثم أعد المحاولة';
+    return;
+  }
+  resetState.timer = setTimeout(pollResetCode, 5000);
+}
+
+async function authResetSubmit() {
+  const code = (document.getElementById('resetCode').value || '').trim();
+  const p1 = document.getElementById('resetPass').value || '';
+  const p2 = document.getElementById('resetPass2').value || '';
+  const err = document.getElementById('resetErr');
+  const auth = getAuth();
+  if (!auth) { showAuthView('setup'); return; }
+  if (!resetState.code) { err.textContent = 'لم يصل الرمز بعد — انتظر وصوله ثم حاول مجدداً'; return; }
+  if (code !== resetState.code) { err.textContent = 'الرمز غير صحيح'; return; }
+  if (p1.length < 6) { err.textContent = 'كلمة المرور يجب أن تكون ٦ أحرف فأكثر'; return; }
+  if (p1 !== p2) { err.textContent = 'تأكيد كلمة المرور غير مطابق لكلمة المرور'; return; }
+  err.textContent = '';
+  const hash = await sha256hex(p1);
+  saveAuth(auth.email, hash);
+  if (resetState.timer) clearTimeout(resetState.timer);
+  logEvent('♻️ عُيّنت كلمة مرور جديدة عبر استعادة البريد');
+  alert('✔ تم تعيين كلمة المرور الجديدة بنجاح — سجّل الدخول بها الآن');
+  showAuthView('login');
+}
+
+/* ---------- init ---------- */
+document.addEventListener('DOMContentLoaded', () => { initAuth(); });

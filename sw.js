@@ -1,5 +1,5 @@
 /* الحسابات المتعددة - مجلس الوكلاء — Service Worker */
-const CACHE_NAME = 'agents-council-v2';
+const CACHE_NAME = 'agents-council-v3';
 const CORE = ['./', './index.html', './app.js', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {

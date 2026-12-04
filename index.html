@@ -54,9 +54,69 @@
   input:focus, select:focus, textarea:focus { border-color: rgba(34,211,238,.7) !important; box-shadow: 0 0 0 2px rgba(34,211,238,.18); }
   select option { background: #1e0f33; color: #EDE9FE; }
   #drawer { transition: transform .3s ease; }
+  body.locked > header, body.locked > main, body.locked > nav, body.locked > #drawerWrap { display: none !important; }
+  .auth-field { width: 100%; background: rgba(255,255,255,.05); border: 1px solid rgba(139,92,246,.3); border-radius: 12px; padding: 10px 14px; font-size: 14px; color: #EDE9FE; }
+  .auth-err { color: #FCA5A5; font-size: 12px; min-height: 18px; line-height: 1.6; }
 </style>
 </head>
-<body class="min-h-screen flex flex-col">
+<body class="min-h-screen flex flex-col locked">
+
+  <!-- ===== Auth Gate ===== -->
+  <div id="authGate" class="fixed inset-0 z-50 overflow-y-auto" style="background:linear-gradient(160deg,#12081f 0%,#1e0f33 55%,#160a2a 100%)">
+    <div class="min-h-full flex items-center justify-center p-4">
+      <div class="glass rounded-3xl p-6 w-full max-w-sm my-6">
+        <div class="text-center mb-5">
+          <div class="text-4xl mb-2">🏛️</div>
+          <div class="font-extrabold text-xl">مجلس <span class="aurora-text">الوكلاء</span></div>
+          <div class="text-[11px] text-violet-300/70">الحسابات المتعددة · الدردشة الجماعية · توكيل المهام</div>
+        </div>
+
+        <!-- SETUP view -->
+        <div id="authSetup" class="hidden">
+          <div class="font-extrabold mb-1">🔐 إنشاء قفل التطبيق</div>
+          <p class="text-xs text-violet-200/75 leading-6 mb-3">أنشئ بريدك وكلمة مرورك. تُحفظ كلمة المرور مشفّرة (بصمة SHA-256) على جهازك فقط — لا تُحفظ كنص صريح أبداً.</p>
+          <input id="setupEmail" type="email" dir="ltr" placeholder="البريد الإلكتروني" class="auth-field mb-2">
+          <input id="setupPass" type="password" dir="ltr" placeholder="كلمة المرور (٦ أحرف فأكثر)" class="auth-field mb-2">
+          <input id="setupPass2" type="password" dir="ltr" placeholder="تأكيد كلمة المرور" class="auth-field mb-2">
+          <div id="setupErr" class="auth-err mb-2"></div>
+          <button onclick="authSetup()" class="aurora-bg text-white font-bold rounded-xl px-4 py-2.5 w-full text-sm">حفظ والدخول</button>
+        </div>
+
+        <!-- LOGIN view -->
+        <div id="authLogin" class="hidden">
+          <div class="font-extrabold mb-3">🔑 تسجيل الدخول</div>
+          <input id="loginEmail" type="email" dir="ltr" readonly class="auth-field mb-2 opacity-80">
+          <input id="loginPass" type="password" dir="ltr" placeholder="كلمة المرور" class="auth-field mb-2">
+          <div id="loginErr" class="auth-err mb-2"></div>
+          <button onclick="authLogin()" class="aurora-bg text-white font-bold rounded-xl px-4 py-2.5 w-full text-sm">دخول</button>
+          <button onclick="showAuthView('forgot')" class="w-full text-center text-xs text-cyan-300 mt-3">نسيت كلمة المرور؟</button>
+        </div>
+
+        <!-- FORGOT view -->
+        <div id="authForgot" class="hidden">
+          <div class="font-extrabold mb-1">♻️ استعادة كلمة المرور</div>
+          <div id="forgotStepA">
+            <p class="text-xs text-violet-200/75 leading-6 mb-3">سنطلب إرسال رمز استعادة مكوّن من ٦ أرقام إلى بريدك المسجل، ثم تعيّن كلمة مرور جديدة.</p>
+            <input id="forgotEmail" type="email" dir="ltr" class="auth-field mb-2">
+            <div id="forgotErr" class="auth-err mb-2"></div>
+            <button id="forgotSendBtn" onclick="authForgotSend()" class="aurora-bg text-white font-bold rounded-xl px-4 py-2.5 w-full text-sm">أرسل رمز الاستعادة إلى بريدي</button>
+            <button onclick="showAuthView('login')" class="w-full text-center text-xs text-violet-300/80 mt-3">→ عودة</button>
+          </div>
+          <div id="forgotStepB" class="hidden">
+            <p class="text-xs text-violet-200/75 leading-6 mb-3">أدخل الرمز الذي وصلك وكلمة المرور الجديدة.</p>
+            <input id="resetCode" type="text" dir="ltr" inputmode="numeric" maxlength="6" placeholder="رمز الاستعادة (٦ أرقام)" class="auth-field mb-2">
+            <input id="resetPass" type="password" dir="ltr" placeholder="كلمة المرور الجديدة" class="auth-field mb-2">
+            <input id="resetPass2" type="password" dir="ltr" placeholder="تأكيد كلمة المرور الجديدة" class="auth-field mb-2">
+            <div id="resetErr" class="auth-err"></div>
+            <div id="resetInfo" class="text-[11px] text-cyan-300/90 leading-5 mb-2"></div>
+            <button onclick="authResetSubmit()" class="aurora-bg text-white font-bold rounded-xl px-4 py-2.5 w-full text-sm">تعيين كلمة المرور الجديدة</button>
+            <button onclick="showAuthView('login')" class="w-full text-center text-xs text-violet-300/80 mt-3">→ عودة</button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
 
   <!-- ===== Header ===== -->
   <header class="sticky top-0 z-30 glass border-x-0 border-t-0 px-4 py-3 flex items-center justify-between">
@@ -100,6 +160,8 @@
         <div class="font-bold text-sm mb-1">⚙️ الإعدادات</div>
         <p class="text-xs leading-6 text-violet-200/80">قسم الإعدادات قادم في إصدار لاحق (التنبيهات، ألوان الحسابات، إدارة الجسر).</p>
       </div>
+
+      <button onclick="lockApp()" class="w-full glass rounded-2xl p-3 mt-4 text-sm font-bold" style="color:#FCA5A5">🔒 قفل التطبيق</button>
 
       <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 1.0</div>
     </aside>
