@@ -1,5 +1,5 @@
 /* ============================================================
-   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.11
+   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.12
    Multi-account council: accounts, group chat (bridge), tasks, activity.
    v2.8 (إصلاح التعليق والبطء — بنمط مركز القيادة): طبقة بيانات واحدة
    بحلقة رئيسة موحّدة كل ٥ ثوانٍ، معالجة تزايدية بعلامة مائية (لا يُلمس
@@ -20,6 +20,10 @@
    الوكلاء.
    v2.11: زر رجوع الجوال داخل القسم فقط — يغلق اللوحات/يرجع خطوة
    داخل القسم، وعند الجذر يعرض تأكيد الخروج (نعم/لا).
+   v2.12: إعدادات لكل رسالة دردشة (زر ⋯ على الفقاعة: رد، إعادة
+   توجيه لغرفة أخرى، نسخ، مشاركة، تثبيت، تعديل وإعادة إرسال لرسائل
+   المدير، إخفاء من الجهاز) + زر شكاوى صغير ظاهر في كل قسم يفتح
+   لوحة أخطاء/شكاوى ذلك القسم بعينه.
    ============================================================ */
 
 const BRIDGE_BASE = 'https://studio-bridge.jalyazidiie.workers.dev';
@@ -700,16 +704,139 @@ function highlightMentions(text) {
   });
   return out;
 }
+/* ---------- إعدادات الرسالة (v2.12) ---------- */
+const msgById = {};
+const LS_PINNED = 'council_pinned_msgs';
+const LS_HIDDEN = 'council_hidden_msgs';
+function pinnedIds() { const v = lsGet(LS_PINNED, []); return Array.isArray(v) ? v : []; }
+function hiddenIds() { const v = lsGet(LS_HIDDEN, []); return Array.isArray(v) ? v : []; }
+function isPinnedMsg(id) { return pinnedIds().indexOf(id) >= 0; }
 function bubbleHtml(e) {
+  msgById[e.id] = e;
   const by = displayName(e.by || '؟');
   const mine = e.by === 'Yousef';
   const color = accountColor(e.by);
   return '<div class="msg-row flex ' + (mine ? 'justify-start' : 'justify-end') + '">' +
-    '<div class="bubble ' + (mine ? 'bubble-me' : 'bubble-other') + '">' +
-      '<div class="text-[11px] font-extrabold mb-1" style="color:' + esc(color) + '">' + esc(by) +
-        ' <span class="text-violet-300/50 font-normal">· ' + fmtTime(entryTs(e)) + '</span></div>' +
+    '<div class="bubble ' + (mine ? 'bubble-me' : 'bubble-other') + '" data-msg-id="' + esc(e.id) + '" oncontextmenu="openMsgMenu(this.dataset.msgId);return false;">' +
+      '<div class="flex items-center gap-2 mb-1">' +
+        '<span class="text-[11px] font-extrabold flex-1" style="color:' + esc(color) + '">' + esc(by) +
+        ' <span class="text-violet-300/50 font-normal">· ' + fmtTime(entryTs(e)) + '</span>' +
+        (isPinnedMsg(e.id) ? ' <span title="مثبتة">📌</span>' : '') + '</span>' +
+        '<button data-msg-id="' + esc(e.id) + '" onclick="openMsgMenu(this.dataset.msgId)" class="glass rounded-full shrink-0" style="width:28px;height:28px;font-size:15px;line-height:1" aria-label="إعدادات الرسالة" title="إعدادات الرسالة">⋯</button>' +
+      '</div>' +
       '<div class="text-sm whitespace-pre-wrap">' + highlightMentions(e.text || '') + '</div>' +
     '</div></div>';
+}
+let msgMenuEntry = null;
+function findMsg(id) {
+  if (msgById[id]) return msgById[id];
+  const all = sectionEntries(COUNCIL_ACCOUNT, roomSection()).concat(currentPendingEchoes());
+  const hit = all.find(e => e.id === id);
+  if (hit) msgById[id] = hit;
+  return hit || null;
+}
+function openMsgMenu(id) {
+  const e = findMsg(id);
+  if (!e) return;
+  msgMenuEntry = e;
+  const prev = document.getElementById('msgMenuPreview');
+  if (prev) prev.textContent = displayName(e.by || '؟') + ' · ' + fmtTime(entryTs(e)) + '\n' + (e.text || '');
+  const fb = document.getElementById('msgForwardBox'); if (fb) fb.classList.add('hidden');
+  const mine = e.by === 'Yousef';
+  const btn = (fn, label) => '<button onclick="' + fn + '" class="glass rounded-xl px-3 py-2.5 text-sm font-bold text-right">' + label + '</button>';
+  const acts = document.getElementById('msgMenuActions');
+  if (acts) acts.innerHTML =
+    btn('msgReply()', '↩️ رد على الرسالة') +
+    btn('msgShowForward()', '↪️ إعادة توجيه…') +
+    btn('msgCopy()', '📋 نسخ النص') +
+    btn('msgShare()', '📤 مشاركة خارج التطبيق') +
+    btn('msgTogglePin()', isPinnedMsg(e.id) ? '📌 إلغاء التثبيت' : '📌 تثبيت في الغرفة') +
+    (mine ? btn('msgEditResend()', '✏️ تعديل وإعادة إرسال') : '') +
+    btn('msgHide()', '🗑 إخفاء من جهازي');
+  const w = document.getElementById('msgMenuWrap'); if (w) w.classList.remove('hidden');
+}
+function closeMsgMenu() {
+  const w = document.getElementById('msgMenuWrap'); if (w) w.classList.add('hidden');
+  msgMenuEntry = null;
+}
+function msgReply() {
+  const e = msgMenuEntry; if (!e) return;
+  closeMsgMenu();
+  const inp = document.getElementById('groupInput');
+  const quote = String(e.text || '').trim().slice(0, 300);
+  inp.value = '↩️ رداً على ' + displayName(e.by || '؟') + ': «' + quote + '»\n';
+  inp.focus();
+  try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (err) {}
+  scrollGroupToBottom();
+}
+function msgShowForward() {
+  const box = document.getElementById('msgForwardBox');
+  const list = document.getElementById('msgForwardRooms');
+  if (!box || !list) return;
+  list.innerHTML = getRooms().map(r =>
+    '<button data-room-id="' + esc(r.id) + '" onclick="msgForwardTo(this.dataset.roomId)" class="glass rounded-xl px-3 py-2.5 text-sm font-bold w-full text-right">' +
+    r.icon + ' ' + esc(r.name) + (r.id === curRoom ? ' <span class="text-[11px] text-violet-300/70">(الغرفة الحالية)</span>' : '') + '</button>').join('');
+  box.classList.remove('hidden');
+}
+async function msgForwardTo(roomId) {
+  const e = msgMenuEntry; if (!e) return;
+  const room = getRooms().find(r => r.id === roomId); if (!room) return;
+  const text = '↪️ مُعاد توجيهها من ' + roomObj().name + ' · أصلها من ' + displayName(e.by || '؟') + ':\n' + (e.text || '');
+  closeMsgMenu();
+  try {
+    await bridgePostTo(room.section, text, 'Yousef');
+    logEvent('↪️ أُعيد توجيه رسالة إلى ' + room.name);
+    alert('↪️ أُعيد توجيه الرسالة إلى «' + room.name + '» ✔');
+    if (room.id === curRoom) loadGroup(true);
+  } catch (err) {
+    secError('group', 'تعذّرت إعادة توجيه رسالة: ' + (err.message || err));
+    alert('تعذّرت إعادة التوجيه — تحقق من الاتصال وحاول مجدداً');
+  }
+}
+function msgCopy() { const e = msgMenuEntry; if (!e) return; const t = e.text || ''; closeMsgMenu(); copyTextRobust(t); }
+async function msgShare() {
+  const e = msgMenuEntry; if (!e) return;
+  const t = e.text || ''; closeMsgMenu();
+  if (navigator.share) { try { await navigator.share({ text: t }); return; } catch (err) { if (err && err.name === 'AbortError') return; } }
+  copyTextRobust(t);
+}
+function msgTogglePin() {
+  const e = msgMenuEntry; if (!e) return;
+  let pins = pinnedIds();
+  pins = pins.indexOf(e.id) >= 0 ? pins.filter(x => x !== e.id) : pins.concat([e.id]);
+  lsSet(LS_PINNED, pins.slice(-100));
+  closeMsgMenu();
+  forceRenderGroup();
+}
+function msgEditResend() {
+  const e = msgMenuEntry; if (!e) return;
+  closeMsgMenu();
+  const inp = document.getElementById('groupInput');
+  inp.value = e.text || '';
+  inp.focus();
+  scrollGroupToBottom();
+  alert('✏️ عدّل النص في مربع الكتابة ثم أرسله — سيصل كرسالة مصحّحة جديدة (الجسر لا يعدّل الرسائل المرسلة).');
+}
+function msgHide() {
+  const e = msgMenuEntry; if (!e) return;
+  if (!confirm('إخفاء هذه الرسالة من جهازك فقط؟ (تبقى على الجسر وعند بقية الحسابات)')) return;
+  lsSet(LS_HIDDEN, hiddenIds().concat([e.id]).slice(-500));
+  closeMsgMenu();
+  forceRenderGroup();
+}
+function forceRenderGroup() {
+  lastGroupSig = ''; renderedRoom = null; delete freshSigs[curRoom];
+  renderGroup(roomEntriesWithFallback().concat(currentPendingEchoes()));
+  renderPinnedBar();
+}
+function renderPinnedBar() {
+  const bar = document.getElementById('pinnedBar'); if (!bar) return;
+  const pins = pinnedIds();
+  const here = sectionEntries(COUNCIL_ACCOUNT, roomSection()).filter(e => pins.indexOf(e.id) >= 0);
+  if (!here.length) { bar.classList.add('hidden'); bar.innerHTML = ''; return; }
+  bar.classList.remove('hidden');
+  bar.innerHTML = '<div class="font-extrabold text-[11px] mb-1">📌 مثبتة في هذه الغرفة (' + here.length + ')</div>' +
+    here.slice(-3).map(e => '<div class="truncate">📌 ' + esc(displayName(e.by || '؟')) + ': ' + esc(String(e.text || '').slice(0, 120)) + '</div>').join('');
 }
 /* ---------- presence (نشطون) — v2.10 ---------- */
 const ACTIVE_WINDOW_MS = 10 * 60 * 1000;
@@ -801,7 +928,9 @@ const renderedIds = new Set();
 function renderGroup(entries) {
   const wrap = document.getElementById('groupMsgs');
   if (!wrap) return;
-  const view = filterEntriesForSection(entries, roomSection()).slice(-80);
+  const hidden = hiddenIds();
+  const view = filterEntriesForSection(entries, roomSection()).filter(e => hidden.indexOf(e.id) < 0).slice(-80);
+  renderPinnedBar();
   const sig = curRoom + '|' + view.length + '|' + (view.length ? view[view.length - 1].id : '') + '|' + currentPendingEchoes().map(x => x.id).join(',');
   if (sig === lastGroupSig) return;
   lastGroupSig = sig;
@@ -1085,13 +1214,21 @@ function secError(sec, msg) {
   } catch (e) {}
 }
 window.addEventListener('error', (e) => { secError(currentScreen, e.message || 'خطأ غير معروف'); });
+let toolsSection = null;
+function effectiveToolsSection() { return toolsSection || currentScreen; }
+function openSectionComplaints(sec) {
+  toolsSection = sec || currentScreen;
+  toggleToolsPanel(true);
+}
 function renderSectionErrors() {
-  // الشارة على الأيقونة الجانبية + قائمة اللوحة الجانبية (للقسم الحالي)
-  const errs = lsGet(LS_ERRORS, []).filter(x => x.section === currentScreen);
+  // الشارة على الأيقونة الجانبية + قائمة اللوحة الجانبية (للقسم المطلوب)
+  const eff = effectiveToolsSection();
+  const errs = lsGet(LS_ERRORS, []).filter(x => x.section === eff);
   const badge = document.getElementById('errBadge');
   if (badge) {
-    badge.textContent = errs.length;
-    badge.classList.toggle('hidden', !errs.length);
+    const curErrs = lsGet(LS_ERRORS, []).filter(x => x.section === currentScreen).length;
+    badge.textContent = curErrs;
+    badge.classList.toggle('hidden', !curErrs);
   }
   const list = document.getElementById('toolsErrList');
   if (list) {
@@ -1100,7 +1237,7 @@ function renderSectionErrors() {
       : '<div class="text-[11px] text-violet-300/60 py-1">لا أخطاء — كل شيء سليم ✔</div>';
   }
   const nm = document.getElementById('toolsSecName');
-  if (nm) nm.textContent = SECTION_NAMES_AR[currentScreen] || currentScreen;
+  if (nm) nm.textContent = SECTION_NAMES_AR[eff] || eff;
 }
 function toggleToolsPanel(open) {
   const w = document.getElementById('toolsWrap');
@@ -1112,7 +1249,10 @@ async function loadToolsComplaints() {
   if (!box) return;
   try {
     await fetchAllEntries(); // بلا قوة: الذاكرة الصالحة ٣٠ ثانية تخدم بلا تنزيل
-    const list = sectionEntries(COUNCIL_ACCOUNT, COMPLAINTS_SECTION).slice(-30);
+    const secName = SECTION_NAMES_AR[effectiveToolsSection()] || effectiveToolsSection();
+    const list = sectionEntries(COUNCIL_ACCOUNT, COMPLAINTS_SECTION)
+      .filter(e => { const t = String(e.text || ''); return t.indexOf('[قسم: ' + secName + ']') === 0 || t.indexOf('[قسم: ') !== 0; })
+      .slice(-30);
     if (!list.length) { box.innerHTML = '<div class="text-[11px] text-violet-300/50">لا شكاوى بعد — اكتب أول شكوى بالأسفل وستصلك الردود هنا.</div>'; return; }
     box.innerHTML = list.map(e => {
       const who = e.by === 'Yousef' ? '👤 أنت' : (e.by === 'Muse' ? '🟣 ميوز 1' : (e.by === 'Instinct' ? '🟠 إنستنكت 1' : esc(displayName(e.by))));
@@ -1123,13 +1263,14 @@ async function loadToolsComplaints() {
     box.innerHTML = '<div class="text-[11px] text-rose-300/70">تعذّر تحميل الشكاوى — تحقق من الاتصال</div>';
   }
 }
-function openToolsPanel() { toggleToolsPanel(true); }
+function openToolsPanel() { toolsSection = currentScreen; toggleToolsPanel(true); }
 async function sendToolsComplaint() {
   const ta = document.getElementById('toolsComplaint');
   const text = (ta.value || '').trim();
   if (!text) { alert('اكتب الشكوى أولاً'); return; }
-  const sec = currentScreen;
-  const full = '[قسم: ' + (SECTION_NAMES_AR[sec] || sec) + '] ' + text;
+  const sec = effectiveToolsSection();
+  const roomTag = sec === 'group' ? ' · ' + roomObj().name : '';
+  const full = '[قسم: ' + (SECTION_NAMES_AR[sec] || sec) + ']' + roomTag + ' ' + text;
   ta.value = '';
   const box = document.getElementById('toolsComplaintsList');
   if (box) {
@@ -1206,6 +1347,7 @@ function mountSectionTools() {
 let currentScreen = 'home';
 function switchScreen(name) {
   currentScreen = name;
+  toolsSection = name;
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('open'));
   const el = document.getElementById('screen-' + name);
   if (el) el.classList.add('open');
@@ -1459,6 +1601,7 @@ function isPanelOpen(id) {
 }
 function handlePhoneBack() {
   if (exitConfirmOpen) { cancelExitApp(); return; }
+  if (isPanelOpen('msgMenuWrap')) { closeMsgMenu(); return; }
   const authGate = document.getElementById('authGate');
   if (authGate && !authGate.classList.contains('hidden')) {
     if (isPanelOpen('authForgot')) { showAuthView('login'); return; }

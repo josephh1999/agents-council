@@ -168,7 +168,7 @@
 
       <button onclick="lockApp()" class="w-full glass rounded-2xl p-3 mt-4 text-sm font-bold" style="color:#FCA5A5">🔒 قفل التطبيق</button>
 
-      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.11</div>
+      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.12</div>
     </aside>
   </div>
 
@@ -191,6 +191,7 @@
 
     <!-- HOME -->
     <section id="screen-home" class="screen open">
+      <div class="flex justify-end mb-2"><button onclick="openSectionComplaints('home')" class="glass rounded-full px-3 py-1.5 text-[11px] font-bold" aria-label="شكاوى قسم الرئيسية">📮 شكاوى هذا القسم</button></div>
       <div class="grid grid-cols-2 gap-3 mb-4">
         <div class="glass rounded-2xl p-4">
           <div class="text-3xl font-extrabold aurora-text" id="statAccounts">–</div>
@@ -227,7 +228,7 @@
     <section id="screen-accounts" class="screen">
       <div class="flex items-center justify-between mb-3">
         <div class="font-extrabold text-lg">👥 الحسابات</div>
-        <button onclick="addAccount()" class="aurora-bg text-white text-sm font-bold rounded-xl px-3 py-2">➕ إضافة حساب</button>
+        <div class="flex gap-2"><button onclick="openSectionComplaints('accounts')" class="glass rounded-full px-3 py-1.5 text-[11px] font-bold" aria-label="شكاوى قسم الحسابات">📮 شكاوى</button><button onclick="addAccount()" class="aurora-bg text-white text-sm font-bold rounded-xl px-3 py-2">➕ إضافة حساب</button></div>
       </div>
       <p class="text-xs text-violet-200/75 leading-6 mb-3">الحساب الرئيسي مميّز بالذهبي ولا يُحذف. «بانتظار التفعيل» تعني أن البطاقة جاهزة والحساب يحيا فعلياً متى سُجّلت جلسته وشُغّل وكيله.</p>
       <div id="accountsList" class="space-y-3"></div>
@@ -242,6 +243,7 @@
           <div class="text-[11px] text-violet-200/75" id="groupRoomSub">المدير يحدد من ينضم إلى هذه الدردشة</div>
         </div>
         <div class="flex gap-2 shrink-0">
+          <button onclick="openSectionComplaints('group')" class="glass rounded-lg px-2.5 py-1.5 text-xs font-bold" aria-label="شكاوى قسم الدردشة">📮 شكاوى</button>
           <button onclick="openActivePanel()" class="glass rounded-lg px-2.5 py-1.5 text-xs">🟢 نشطون <span id="activeCount"></span></button>
           <button onclick="toggleFilesPanel(true)" class="glass rounded-lg px-2.5 py-1.5 text-xs">📁 الملفات (٢٤)</button>
           <button onclick="toggleRoomsPanel(true)" class="glass rounded-lg px-2.5 py-1.5 text-xs">🚪 الغرف</button>
@@ -249,6 +251,7 @@
         </div>
       </div>
       <div id="groupConnStatus" class="text-[11px] text-amber-300/90 mb-2 px-1 leading-5"></div>
+      <div id="pinnedBar" class="hidden glass rounded-2xl px-3 py-2 mb-3 text-[12px] leading-6"></div>
       <div id="groupMsgs" class="space-y-3 pb-2 min-h-[40vh]"></div>
       <button id="newMsgsBtn" onclick="scrollGroupToBottom()" class="hidden fixed bottom-28 left-1/2 -translate-x-1/2 z-30 aurora-bg text-white text-xs font-bold rounded-full px-4 py-2 shadow-lg">↓ رسائل جديدة</button>
       <div class="sticky bottom-24 glass rounded-2xl p-2 flex gap-2 items-end">
@@ -259,7 +262,7 @@
 
     <!-- TASKS -->
     <section id="screen-tasks" class="screen">
-      <div class="font-extrabold text-lg mb-3">📋 المهام</div>
+      <div class="flex items-center justify-between mb-3"><div class="font-extrabold text-lg">📋 المهام</div><button onclick="openSectionComplaints('tasks')" class="glass rounded-full px-3 py-1.5 text-[11px] font-bold" aria-label="شكاوى قسم المهام">📮 شكاوى هذا القسم</button></div>
       <div class="glass rounded-2xl p-3 mb-4">
         <div class="text-sm font-bold mb-2">➕ مهمة جديدة</div>
         <div id="taskEditBar" class="hidden text-xs font-bold rounded-xl px-3 py-2 mb-2" style="background:rgba(245,196,81,.15);color:#F5C451;border:1px solid rgba(245,196,81,.4)">✏️ وضع التعديل — عدّل النص أو المُوكَّل إليه ثم «حفظ التعديل» <button onclick="cancelTaskEdit()" class="underline mr-2">إلغاء التعديل</button></div>
@@ -276,7 +279,7 @@
     <section id="screen-activity" class="screen">
       <div class="flex items-center justify-between mb-3">
         <div class="font-extrabold text-lg">📜 النشاط</div>
-        <button onclick="renderActivity()" class="text-xs text-cyan-300">↻ تحديث</button>
+        <div class="flex items-center gap-2"><button onclick="openSectionComplaints('activity')" class="glass rounded-full px-3 py-1.5 text-[11px] font-bold" aria-label="شكاوى قسم النشاط">📮 شكاوى هذا القسم</button><button onclick="renderActivity()" class="text-xs text-cyan-300">↻ تحديث</button></div>
       </div>
       <div id="activityFeed" class="space-y-2"></div>
     </section>
@@ -320,13 +323,30 @@
       </div>
       <div class="flex items-center justify-between mb-1">
         <div class="font-extrabold text-sm">🧯 أخطاء هذا القسم</div>
-        <button onclick="copySectionErrors(currentScreen)" class="glass rounded-lg px-2.5 py-1 text-[11px]">📋 نسخ الأخطاء</button>
+        <button onclick="copySectionErrors(effectiveToolsSection())" class="glass rounded-lg px-2.5 py-1 text-[11px]">📋 نسخ الأخطاء</button>
       </div>
       <div id="toolsErrList" class="mb-4"></div>
       <div class="font-extrabold text-sm mb-1">📮 شكاوى هذا القسم وردود الوكلاء</div>
       <div id="toolsComplaintsList" class="mb-3 space-y-2"><div class="text-[11px] text-violet-300/50">جارٍ تحميل الشكاوى والردود…</div></div>
       <textarea id="toolsComplaint" rows="3" placeholder="اكتب شكواك عن هذا القسم… تصل إلى ميوز وإنستنكت" class="w-full bg-white/5 border border-violet-400/25 rounded-xl px-3 py-2 text-sm resize-none mb-2"></textarea>
       <button onclick="sendToolsComplaint()" class="aurora-bg text-white font-bold rounded-xl px-4 py-2 text-sm w-full">إرسال الشكوى ➤</button>
+    </aside>
+  </div>
+
+  <!-- ===== Message settings menu (v2.12): إعدادات أي رسالة دردشة ===== -->
+  <div id="msgMenuWrap" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-label="إعدادات الرسالة">
+    <div class="absolute inset-0 bg-black/70" onclick="closeMsgMenu()"></div>
+    <aside class="absolute bottom-0 inset-x-0 mx-auto w-full max-w-md p-4 overflow-y-auto" style="max-height:88vh;background:linear-gradient(180deg,#1a0b30,#12081f);border-top:1px solid rgba(139,92,246,.4);border-radius:22px 22px 0 0">
+      <div class="flex items-center justify-between mb-2">
+        <div class="font-extrabold">⚙️ إعدادات الرسالة</div>
+        <button onclick="closeMsgMenu()" class="glass rounded-lg px-2 py-1 text-sm">✕</button>
+      </div>
+      <div id="msgMenuPreview" class="glass rounded-2xl px-3 py-2 text-[12px] leading-6 mb-3 whitespace-pre-wrap"></div>
+      <div id="msgMenuActions" class="grid grid-cols-2 gap-2"></div>
+      <div id="msgForwardBox" class="hidden mt-3">
+        <div class="font-extrabold text-sm mb-2">↪️ إعادة توجيه إلى غرفة:</div>
+        <div id="msgForwardRooms" class="space-y-2"></div>
+      </div>
     </aside>
   </div>
 

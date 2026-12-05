@@ -1,5 +1,5 @@
 /* الحسابات المتعددة - مجلس الوكلاء — Service Worker */
-const CACHE_NAME = 'agents-council-v18'; // v2.11: زر رجوع الجوال داخل القسم + تأكيد الخروج
+const CACHE_NAME = 'agents-council-v19'; // v2.12: إعدادات الرسالة (إعادة توجيه…) + زر شكاوى صغير في كل قسم
 const CORE = ['./', './index.html', './app.js', './tailwind.css', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
