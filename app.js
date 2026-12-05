@@ -1,5 +1,5 @@
 /* ============================================================
-   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.2
+   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.3
    Multi-account council: accounts, group chat (bridge), tasks, activity.
    ============================================================ */
 
@@ -393,12 +393,27 @@ function renderTasks() {
 }
 
 /* ---------- bridge (group chat) ---------- */
+let entriesCache = null, entriesCacheAt = 0, entriesInflight = null;
+async function fetchAllEntries() {
+  const now = Date.now();
+  if (entriesCache && now - entriesCacheAt < 4000) return entriesCache;
+  if (entriesInflight) return entriesInflight;
+  entriesInflight = (async () => {
+    try {
+      const res = await fetch(BRIDGE_BASE + '/entries', { headers: { 'X-Entry-Key': BRIDGE_KEY } });
+      if (!res.ok) throw new Error('bridge ' + res.status);
+      const data = await res.json();
+      entriesCache = data.entries || [];
+      entriesCacheAt = Date.now();
+      return entriesCache;
+    } finally { entriesInflight = null; }
+  })();
+  return entriesInflight;
+}
 async function bridgeGet(sectionOpt) {
   const sec = sectionOpt || roomSection();
-  const res = await fetch(BRIDGE_BASE + '/entries', { headers: { 'X-Entry-Key': BRIDGE_KEY } });
-  if (!res.ok) throw new Error('bridge ' + res.status);
-  const data = await res.json();
-  return (data.entries || []).filter(e => e.account === COUNCIL_ACCOUNT && e.section === sec);
+  const all = await fetchAllEntries();
+  return all.filter(e => e.account === COUNCIL_ACCOUNT && e.section === sec);
 }
 async function bridgePost(text) {
   const res = await fetch(BRIDGE_BASE + '/entries', {
@@ -582,9 +597,8 @@ async function loadToolsComplaints() {
   const box = document.getElementById('toolsComplaintsList');
   if (!box) return;
   try {
-    const res = await fetch(BRIDGE_BASE + '/entries', { headers: { 'X-Entry-Key': BRIDGE_KEY } });
-    const data = await res.json();
-    const list = (data.entries || []).filter(e => e.account === COUNCIL_ACCOUNT && e.section === COMPLAINTS_SECTION)
+    const all = await fetchAllEntries();
+    const list = all.filter(e => e.account === COUNCIL_ACCOUNT && e.section === COMPLAINTS_SECTION)
       .sort((x, y) => (x.id < y.id ? -1 : 1)).slice(-30);
     if (!list.length) { box.innerHTML = '<div class="text-[11px] text-violet-300/50">لا شكاوى بعد — اكتب أول شكوى بالأسفل وستصلك الردود هنا.</div>'; return; }
     box.innerHTML = list.map(e => {
@@ -602,15 +616,25 @@ async function sendToolsComplaint() {
   const text = (ta.value || '').trim();
   if (!text) { alert('اكتب الشكوى أولاً'); return; }
   const sec = currentScreen;
+  const full = '[قسم: ' + (SECTION_NAMES_AR[sec] || sec) + '] ' + text;
+  ta.value = '';
+  const box = document.getElementById('toolsComplaintsList');
+  if (box) {
+    const echo = document.createElement('div');
+    echo.className = 'rounded-xl px-3 py-2 text-[12px] leading-relaxed bg-white/5 border border-white/10 opacity-70';
+    echo.innerHTML = '<div class="text-[10px] text-violet-300/60 mb-0.5">👤 أنت · جارٍ الإرسال…</div>' + escHtml(full);
+    box.appendChild(echo);
+    box.scrollTop = box.scrollHeight;
+  }
+  logEvent('📮 شكوى أُرسلت من قسم ' + (SECTION_NAMES_AR[sec] || sec));
   try {
-    await bridgePostTo(COMPLAINTS_SECTION, '[قسم: ' + (SECTION_NAMES_AR[sec] || sec) + '] ' + text, 'Yousef');
-    ta.value = '';
-    setTimeout(loadToolsComplaints, 900);
-    logEvent('📮 شكوى أُرسلت من قسم ' + (SECTION_NAMES_AR[sec] || sec));
-    alert('أُرسلت الشكوى ✔ — تصل إلى ميوز وإنستنكت في قسم الشكاوى');
+    await bridgePostTo(COMPLAINTS_SECTION, full, 'Yousef');
+    entriesCacheAt = 0;
+    setTimeout(loadToolsComplaints, 600);
   } catch (e) {
     secError(sec, 'فشل إرسال الشكوى: ' + (e.message || e));
     alert('تعذّر إرسال الشكوى — سُجّل الخطأ في لوحة أخطاء هذا القسم');
+    ta.value = text;
   }
 }
 function copyTextRobust(t) {
