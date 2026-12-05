@@ -54,7 +54,7 @@
   input:focus, select:focus, textarea:focus { border-color: rgba(34,211,238,.7) !important; box-shadow: 0 0 0 2px rgba(34,211,238,.18); }
   select option { background: #1e0f33; color: #EDE9FE; }
   #drawer { transition: transform .3s ease; }
-  body.locked > header, body.locked > main, body.locked > nav, body.locked > #drawerWrap { display: none !important; }
+  body.locked > header, body.locked > main, body.locked > nav, body.locked > #drawerWrap, body.locked > #sideTools { display: none !important; }
   .auth-field { width: 100%; background: rgba(255,255,255,.05); border: 1px solid rgba(139,92,246,.3); border-radius: 12px; padding: 10px 14px; font-size: 14px; color: #EDE9FE; }
   .auth-err { color: #FCA5A5; font-size: 12px; min-height: 18px; line-height: 1.6; }
 </style>
@@ -163,7 +163,7 @@
 
       <button onclick="lockApp()" class="w-full glass rounded-2xl p-3 mt-4 text-sm font-bold" style="color:#FCA5A5">🔒 قفل التطبيق</button>
 
-      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.0</div>
+      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.1</div>
     </aside>
   </div>
 
@@ -177,6 +177,7 @@
       </div>
       <p class="text-xs text-violet-200/75 leading-6 mb-3">الغرفة العامة تجمع كل الحسابات. وغرفة كل عائلة تجمع حساباتها وحدها: غرفة ميوز لحسابات ميوز فقط، وغرفة إنستنكت لحسابات إنستنكت فقط.</p>
       <div id="roomsList" class="space-y-2"></div>
+      <button onclick="addCustomRoom()" class="aurora-bg text-white font-bold rounded-2xl p-3 w-full text-sm mt-3">➕ إضافة غرفة عائلة لوكيل جديد وحساباته</button>
     </aside>
   </div>
 
@@ -215,7 +216,6 @@
         <button onclick="refreshHome()" class="text-xs text-cyan-300">↻ تحديث</button>
       </div>
       <div id="homeFeed" class="space-y-2"></div>
-      <div class="section-tools" data-sec="home"></div>
     </section>
 
     <!-- ACCOUNTS -->
@@ -226,12 +226,11 @@
       </div>
       <p class="text-xs text-violet-200/75 leading-6 mb-3">الحساب الرئيسي مميّز بالذهبي ولا يُحذف. «بانتظار التفعيل» تعني أن البطاقة جاهزة والحساب يحيا فعلياً متى سُجّلت جلسته وشُغّل وكيله.</p>
       <div id="accountsList" class="space-y-3"></div>
-      <div class="section-tools" data-sec="accounts"></div>
     </section>
 
     <!-- GROUP CHAT -->
     <section id="screen-group" class="screen">
-      <div id="roomChips" class="flex gap-2 mb-3 flex-wrap"></div>
+      <div id="roomChips" class="flex gap-2 mb-3 flex-wrap" style="position:sticky;top:58px;z-index:20;background:rgba(18,8,31,.92);backdrop-filter:blur(10px);padding:8px 4px;border-radius:14px"></div>
       <div class="glass rounded-2xl p-3 mb-3 flex items-center justify-between">
         <div>
           <div class="font-extrabold" id="groupRoomTitle">💬 الدردشة الجماعية</div>
@@ -247,7 +246,6 @@
         <textarea id="groupInput" rows="1" placeholder="اكتب رسالتك… استخدم @الاسم لاستدعاء حساب" class="flex-1 bg-white/5 border border-violet-400/25 rounded-xl px-3 py-2 text-sm resize-none max-h-28"></textarea>
         <button onclick="sendGroup()" class="aurora-bg text-white font-bold rounded-xl px-4 py-2 text-sm shrink-0">إرسال ➤</button>
       </div>
-      <div class="section-tools" data-sec="group"></div>
     </section>
 
     <!-- TASKS -->
@@ -263,7 +261,6 @@
         </div>
       </div>
       <div id="tasksBoard" class="space-y-5"></div>
-      <div class="section-tools" data-sec="tasks"></div>
     </section>
 
     <!-- ACTIVITY -->
@@ -273,10 +270,34 @@
         <button onclick="renderActivity()" class="text-xs text-cyan-300">↻ تحديث</button>
       </div>
       <div id="activityFeed" class="space-y-2"></div>
-      <div class="section-tools" data-sec="activity"></div>
     </section>
 
   </main>
+
+  <!-- ===== Side tool buttons (errors + complaints) ===== -->
+  <div id="sideTools" class="fixed z-40 flex flex-col gap-2" style="right:8px;bottom:150px">
+    <button onclick="openToolsPanel()" class="glass rounded-full flex items-center justify-center relative" style="width:46px;height:46px;font-size:20px" aria-label="أخطاء القسم">🧯<span id="errBadge" class="hidden absolute font-extrabold" style="top:-4px;left:-4px;background:#EF4444;color:#fff;font-size:10px;min-width:18px;height:18px;border-radius:9999px;line-height:18px;padding:0 4px">0</span></button>
+    <button onclick="openToolsPanel()" class="glass rounded-full flex items-center justify-center" style="width:46px;height:46px;font-size:20px" aria-label="شكاوى القسم">📮</button>
+  </div>
+
+  <!-- ===== Section tools side panel ===== -->
+  <div id="toolsWrap" class="fixed inset-0 z-40 hidden">
+    <div class="absolute inset-0 bg-black/60" onclick="toggleToolsPanel(false)"></div>
+    <aside class="absolute top-0 right-0 h-full w-[320px] max-w-[88vw] p-4 overflow-y-auto" style="background:linear-gradient(180deg,#1a0b30,#12081f);border-left:1px solid rgba(139,92,246,.3)">
+      <div class="flex items-center justify-between mb-3">
+        <div class="font-extrabold">🧯📮 قسم <span id="toolsSecName">—</span></div>
+        <button onclick="toggleToolsPanel(false)" class="glass rounded-lg px-2 py-1 text-sm">✕</button>
+      </div>
+      <div class="flex items-center justify-between mb-1">
+        <div class="font-extrabold text-sm">🧯 أخطاء هذا القسم</div>
+        <button onclick="copySectionErrors(currentScreen)" class="glass rounded-lg px-2.5 py-1 text-[11px]">📋 نسخ الأخطاء</button>
+      </div>
+      <div id="toolsErrList" class="mb-4"></div>
+      <div class="font-extrabold text-sm mb-1">📮 شكاوى هذا القسم</div>
+      <textarea id="toolsComplaint" rows="3" placeholder="اكتب شكواك عن هذا القسم… تصل إلى ميوز وإنستنكت" class="w-full bg-white/5 border border-violet-400/25 rounded-xl px-3 py-2 text-sm resize-none mb-2"></textarea>
+      <button onclick="sendToolsComplaint()" class="aurora-bg text-white font-bold rounded-xl px-4 py-2 text-sm w-full">إرسال الشكوى ➤</button>
+    </aside>
+  </div>
 
   <!-- ===== Bottom nav ===== -->
   <nav class="fixed bottom-0 inset-x-0 z-30" style="background:rgba(18,8,31,.92);border-top:1px solid rgba(139,92,246,.3);backdrop-filter:blur(12px)">

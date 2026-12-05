@@ -1,5 +1,5 @@
 /* ============================================================
-   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.0
+   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.1
    Multi-account council: accounts, group chat (bridge), tasks, activity.
    ============================================================ */
 
@@ -9,30 +9,58 @@ const COUNCIL_ACCOUNT = 'council';
 const COUNCIL_SECTION = 'group';
 
 /* ---------- group-chat rooms (v2) ---------- */
-const ROOMS = [
+const DEFAULT_ROOMS = [
   { id: 'general',  name: 'الدردشة الجماعية العامة', icon: '💬', section: 'group',          desc: 'كل الحسابات مجتمعة — ميوز وإنستنكت معاً' },
   { id: 'muse',     name: 'دردشة عائلة ميوز',       icon: '🟣', section: 'group-muse',     desc: 'ميوز الرئيسي وحسابات ميوز الأخرى فقط' },
   { id: 'instinct', name: 'دردشة عائلة إنستنكت',    icon: '🌸', section: 'group-instinct', desc: 'إنستنكت الرئيسي وحسابات إنستنكت فقط' }
 ];
+const LS_ROOMS_CUSTOM = 'council_rooms_custom';
+function getRooms() { return DEFAULT_ROOMS.concat(lsGet(LS_ROOMS_CUSTOM, [])); }
 let curRoom = lsGet('council_room', 'general');
-if (!ROOMS.some(r => r.id === curRoom)) curRoom = 'general';
-function roomObj() { return ROOMS.find(r => r.id === curRoom) || ROOMS[0]; }
+if (!getRooms().some(r => r.id === curRoom)) curRoom = 'general';
+function roomObj() { return getRooms().find(r => r.id === curRoom) || DEFAULT_ROOMS[0]; }
+function addCustomRoom() {
+  const name = prompt('اسم الوكيل الجديد (ستُنشأ غرفة عائلة له ولحساباته):');
+  if (!name || !name.trim()) return;
+  const slug = 'fam' + Date.now().toString(36);
+  const room = { id: slug, name: 'دردشة عائلة ' + name.trim(), icon: '👥', section: 'group-' + slug, desc: 'حسابات ' + name.trim() + ' فقط', custom: true };
+  const customs = lsGet(LS_ROOMS_CUSTOM, []);
+  customs.push(room);
+  lsSet(LS_ROOMS_CUSTOM, customs);
+  logEvent('🚪 أُضيفت غرفة عائلة جديدة: ' + name.trim());
+  renderRooms();
+  setRoom(slug);
+}
+function deleteCustomRoom(id) {
+  const customs = lsGet(LS_ROOMS_CUSTOM, []);
+  const room = customs.find(r => r.id === id);
+  if (!room) return;
+  if (!confirm('حذف غرفة «' + room.name + '»؟ (تبقى رسائلها على الجسر)')) return;
+  lsSet(LS_ROOMS_CUSTOM, customs.filter(r => r.id !== id));
+  if (curRoom === id) curRoom = 'general';
+  renderRooms();
+  loadGroup(false);
+}
 function roomSection() { return roomObj().section; }
 function roomCacheKey() { return curRoom === 'general' ? LS_CACHE : ('council_cache_' + curRoom); }
 function renderRooms() {
+  const rooms = getRooms();
   const chips = document.getElementById('roomChips');
-  if (chips) chips.innerHTML = ROOMS.map(r =>
+  if (chips) chips.innerHTML = rooms.map(r =>
     '<button onclick="setRoom(\'' + r.id + '\')" class="rounded-xl px-3 py-2 text-xs font-bold ' + (r.id === curRoom ? 'aurora-bg text-white' : 'glass') + '">' + r.icon + ' ' + esc(r.name) + '</button>').join('');
   const list = document.getElementById('roomsList');
-  if (list) list.innerHTML = ROOMS.map(r =>
-    '<button onclick="setRoom(\'' + r.id + '\')" class="glass rounded-2xl p-3 w-full text-right block">' +
+  if (list) list.innerHTML = rooms.map(r =>
+    '<div class="glass rounded-2xl p-3 w-full text-right">' +
+      '<button onclick="setRoom(\'' + r.id + '\')" class="w-full text-right block">' +
       '<div class="font-extrabold text-sm">' + r.icon + ' ' + esc(r.name) + (r.id === curRoom ? ' <span class="text-[10px]" style="color:#34D399">● الحالية</span>' : '') + '</div>' +
-      '<div class="text-[11px] text-violet-300/75 mt-1 leading-5">' + esc(r.desc) + '</div></button>').join('');
+      '<div class="text-[11px] text-violet-300/75 mt-1 leading-5">' + esc(r.desc) + '</div></button>' +
+      (r.custom ? '<button onclick="deleteCustomRoom(\'' + r.id + '\')" class="text-[11px] mt-1" style="color:#FCA5A5">🗑 حذف هذه الغرفة</button>' : '') +
+    '</div>').join('');
   const t = document.getElementById('groupRoomTitle'); if (t) t.textContent = roomObj().icon + ' ' + roomObj().name;
   const s = document.getElementById('groupRoomSub'); if (s) s.textContent = roomObj().desc + ' · المدير يحدد من ينضم';
 }
 function setRoom(id) {
-  if (!ROOMS.some(r => r.id === id)) return;
+  if (!getRooms().some(r => r.id === id)) return;
   curRoom = id; lsSet('council_room', id);
   toggleRoomsPanel(false);
   renderRooms();
@@ -453,8 +481,8 @@ async function sendGroup() {
   inp.value = '';
   try {
     await bridgePost(text);
-    logEvent('💬 رسالة جديدة في الدردشة الجماعية');
-    await loadGroup(true);
+    logEvent('💬 رسالة جديدة في ' + roomObj().name);
+    await loadGroup(false);
   } catch (e) {
     secError('group', 'تعذّر إرسال رسالة: ' + (e.message || e));
     alert('تعذّر إرسال الرسالة — تحقق من الاتصال وحاول مجدداً');
@@ -512,13 +540,42 @@ function secError(sec, msg) {
 }
 window.addEventListener('error', (e) => { secError(currentScreen, e.message || 'خطأ غير معروف'); });
 function renderSectionErrors() {
-  document.querySelectorAll('.sec-errors-list').forEach(el => {
-    const sec = el.getAttribute('data-sec');
-    const errs = lsGet(LS_ERRORS, []).filter(x => x.section === sec);
-    el.innerHTML = errs.length
+  // الشارة على الأيقونة الجانبية + قائمة اللوحة الجانبية (للقسم الحالي)
+  const errs = lsGet(LS_ERRORS, []).filter(x => x.section === currentScreen);
+  const badge = document.getElementById('errBadge');
+  if (badge) {
+    badge.textContent = errs.length;
+    badge.classList.toggle('hidden', !errs.length);
+  }
+  const list = document.getElementById('toolsErrList');
+  if (list) {
+    list.innerHTML = errs.length
       ? errs.slice(0, 20).map(x => '<div class="text-[11px] leading-5 border-b border-white/5 py-1"><span class="text-violet-300/60">' + fmtTime(x.ts) + '</span> · ' + esc(x.msg) + '</div>').join('')
       : '<div class="text-[11px] text-violet-300/60 py-1">لا أخطاء — كل شيء سليم ✔</div>';
-  });
+  }
+  const nm = document.getElementById('toolsSecName');
+  if (nm) nm.textContent = SECTION_NAMES_AR[currentScreen] || currentScreen;
+}
+function toggleToolsPanel(open) {
+  const w = document.getElementById('toolsWrap');
+  if (w) w.classList.toggle('hidden', !open);
+  if (open) renderSectionErrors();
+}
+function openToolsPanel() { toggleToolsPanel(true); }
+async function sendToolsComplaint() {
+  const ta = document.getElementById('toolsComplaint');
+  const text = (ta.value || '').trim();
+  if (!text) { alert('اكتب الشكوى أولاً'); return; }
+  const sec = currentScreen;
+  try {
+    await bridgePostTo(COMPLAINTS_SECTION, '[قسم: ' + (SECTION_NAMES_AR[sec] || sec) + '] ' + text, 'Yousef');
+    ta.value = '';
+    logEvent('📮 شكوى أُرسلت من قسم ' + (SECTION_NAMES_AR[sec] || sec));
+    alert('أُرسلت الشكوى ✔ — تصل إلى ميوز وإنستنكت في قسم الشكاوى');
+  } catch (e) {
+    secError(sec, 'فشل إرسال الشكوى: ' + (e.message || e));
+    alert('تعذّر إرسال الشكوى — سُجّل الخطأ في لوحة أخطاء هذا القسم');
+  }
 }
 function copyTextRobust(t) {
   if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -551,6 +608,8 @@ async function sendSectionComplaint(sec) {
   }
 }
 function mountSectionTools() {
+  renderSectionErrors();
+  return;
   document.querySelectorAll('.section-tools').forEach(ph => {
     const sec = ph.getAttribute('data-sec');
     const nm = SECTION_NAMES_AR[sec] || sec;
@@ -577,13 +636,16 @@ function switchScreen(name) {
   const el = document.getElementById('screen-' + name);
   if (el) el.classList.add('open');
   document.querySelectorAll('[data-nav]').forEach(b => b.classList.toggle('active', b.getAttribute('data-nav') === name));
+  toggleToolsPanel(false);
+  renderSectionErrors();
   if (groupPollTimer) { clearInterval(groupPollTimer); groupPollTimer = null; }
   if (name === 'home') refreshHome();
   if (name === 'accounts') renderAccounts();
   if (name === 'tasks') renderTasks();
   if (name === 'activity') renderActivity();
   if (name === 'group') {
-    loadGroup(true);
+    renderRooms();
+    loadGroup(false);
     groupPollTimer = setInterval(() => { if (currentScreen === 'group') loadGroup(false); }, 5000);
   }
   window.scrollTo(0, 0);
