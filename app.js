@@ -1,5 +1,5 @@
 /* ============================================================
-   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.10
+   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.11
    Multi-account council: accounts, group chat (bridge), tasks, activity.
    v2.8 (إصلاح التعليق والبطء — بنمط مركز القيادة): طبقة بيانات واحدة
    بحلقة رئيسة موحّدة كل ٥ ثوانٍ، معالجة تزايدية بعلامة مائية (لا يُلمس
@@ -18,6 +18,8 @@
    workers.dev)، وطلاء فوري لخمسة صفوف ثابتة من آخر بيانات محفوظة
    مع حالة تحميل/خطأ صادقة، ونشاط من غرف المجلس ونبضات مراسلة
    الوكلاء.
+   v2.11: زر رجوع الجوال داخل القسم فقط — يغلق اللوحات/يرجع خطوة
+   داخل القسم، وعند الجذر يعرض تأكيد الخروج (نعم/لا).
    ============================================================ */
 
 const BRIDGE_BASE = 'https://studio-bridge.jalyazidiie.workers.dev';
@@ -122,8 +124,10 @@ function renderRooms() {
   const t = document.getElementById('groupRoomTitle'); if (t) t.textContent = roomObj().icon + ' ' + roomObj().name;
   const s = document.getElementById('groupRoomSub'); if (s) s.textContent = roomObj().desc + ' · المدير يحدد من ينضم';
 }
-function setRoom(id) {
+let roomBackStack = curRoom !== 'general' ? ['general'] : [];
+function setRoom(id, fromPhoneBack) {
   if (!getRooms().some(r => r.id === id)) return;
+  if (!fromPhoneBack && id !== curRoom) roomBackStack.push(curRoom);
   curRoom = id; lsSet('council_room', id);
   toggleRoomsPanel(false);
   renderRooms();
@@ -1419,6 +1423,71 @@ async function authResetSubmit() {
   alert('✔ تم تعيين كلمة المرور الجديدة بنجاح — سجّل الدخول بها الآن');
   showAuthView('login');
 }
+
+/* ---------- phone back button (v2.11) ----------
+   One history guard entry traps the phone/browser back button. Each
+   popstate consumes exactly one in-section layer (panel/drawer/auth
+   sub-view/task edit/previous room in the same group section) and
+   re-arms the guard, so back never jumps to another section or app.
+   At the section root it asks before exiting. */
+let exitConfirmOpen = false;
+let exitConfirmed = false;
+function armPhoneBackGuard() {
+  if (!exitConfirmed) history.pushState({ councilBackGuard: true }, '', location.href);
+}
+function showExitConfirm() {
+  exitConfirmOpen = true;
+  const w = document.getElementById('exitConfirmWrap');
+  if (w) w.classList.remove('hidden');
+  const no = document.getElementById('exitConfirmNo');
+  if (no && no.focus) no.focus();
+}
+function cancelExitApp() {
+  exitConfirmOpen = false;
+  const w = document.getElementById('exitConfirmWrap');
+  if (w) w.classList.add('hidden');
+}
+function confirmExitApp() {
+  exitConfirmed = true;
+  cancelExitApp();
+  history.go(-2); // guard entry + app root entry: leave the app
+  setTimeout(() => { try { window.close(); } catch (e) {} }, 300);
+}
+function isPanelOpen(id) {
+  const el = document.getElementById(id);
+  return !!el && !el.classList.contains('hidden');
+}
+function handlePhoneBack() {
+  if (exitConfirmOpen) { cancelExitApp(); return; }
+  const authGate = document.getElementById('authGate');
+  if (authGate && !authGate.classList.contains('hidden')) {
+    if (isPanelOpen('authForgot')) { showAuthView('login'); return; }
+    showExitConfirm(); return;
+  }
+  if (isPanelOpen('drawerWrap')) { toggleDrawer(false); return; }
+  if (isPanelOpen('roomsWrap')) { toggleRoomsPanel(false); return; }
+  if (isPanelOpen('activeWrap')) { closeActivePanel(); return; }
+  if (isPanelOpen('filesWrap')) { toggleFilesPanel(false); return; }
+  if (isPanelOpen('toolsWrap')) { toggleToolsPanel(false); return; }
+  if (currentScreen === 'tasks' && editingTaskId) { cancelTaskEdit(); return; }
+  if (currentScreen === 'group') {
+    while (roomBackStack.length) {
+      const prev = roomBackStack.pop();
+      if (prev !== curRoom && getRooms().some(r => r.id === prev)) {
+        setRoom(prev, true); return;
+      }
+    }
+    if (curRoom !== 'general') { setRoom('general', true); return; }
+  }
+  showExitConfirm();
+}
+history.replaceState({ councilRoot: true }, '', location.href);
+armPhoneBackGuard();
+window.addEventListener('popstate', () => {
+  if (exitConfirmed) return;
+  handlePhoneBack();
+  armPhoneBackGuard();
+});
 
 /* ---------- init ---------- */
 document.addEventListener('DOMContentLoaded', () => { purgeRoomCaches(); initAuth(); });

@@ -168,7 +168,7 @@
 
       <button onclick="lockApp()" class="w-full glass rounded-2xl p-3 mt-4 text-sm font-bold" style="color:#FCA5A5">🔒 قفل التطبيق</button>
 
-      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.10</div>
+      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.11</div>
     </aside>
   </div>
 
@@ -328,6 +328,20 @@
       <textarea id="toolsComplaint" rows="3" placeholder="اكتب شكواك عن هذا القسم… تصل إلى ميوز وإنستنكت" class="w-full bg-white/5 border border-violet-400/25 rounded-xl px-3 py-2 text-sm resize-none mb-2"></textarea>
       <button onclick="sendToolsComplaint()" class="aurora-bg text-white font-bold rounded-xl px-4 py-2 text-sm w-full">إرسال الشكوى ➤</button>
     </aside>
+  </div>
+
+  <!-- ===== Exit confirmation (phone back at root) ===== -->
+  <div id="exitConfirmWrap" class="fixed inset-0 z-[60] hidden" role="dialog" aria-modal="true" aria-labelledby="exitConfirmTitle">
+    <div class="absolute inset-0 bg-black/70"></div>
+    <div class="relative min-h-full flex items-center justify-center p-4">
+      <div class="glass rounded-3xl p-6 w-full max-w-sm text-center">
+        <div id="exitConfirmTitle" class="font-extrabold text-lg mb-5">هل تريد الخروج من التطبيق؟</div>
+        <div class="grid grid-cols-2 gap-3">
+          <button id="exitConfirmYes" onclick="confirmExitApp()" class="aurora-bg text-white font-bold rounded-xl px-4 py-2.5 text-sm">نعم</button>
+          <button id="exitConfirmNo" onclick="cancelExitApp()" class="glass font-bold rounded-xl px-4 py-2.5 text-sm">لا</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- ===== Bottom nav ===== -->
