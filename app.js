@@ -1,5 +1,5 @@
 /* ============================================================
-   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.8
+   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.9
    Multi-account council: accounts, group chat (bridge), tasks, activity.
    v2.8 (إصلاح التعليق والبطء — بنمط مركز القيادة): طبقة بيانات واحدة
    بحلقة رئيسة موحّدة كل ٥ ثوانٍ، معالجة تزايدية بعلامة مائية (لا يُلمس
@@ -9,6 +9,10 @@
    وسيط Vercel) مع تذكّر القاعدة العاملة وإعادة تجربة الأساسية عند
    العودة للتطبيق. وإصلاح $ وescHtml غير المعرّفتين (لوحة «نشطون»
    والشكاوى كانتا تتعطلان بصمت).
+   v2.9: عزل جذري لسجل كل غرفة (تصفية بالقسم عند كل قراءة/رسم +
+   تطهير الكاش المسموم عند الإقلاع + طلاء فوري عند التبديل)، وإلغاء
+   Tailwind CDN والتمويه الخلفي، وجلب الجسر عند الحاجة فقط مع
+   تخطي تحليل الحمولة الثابتة.
    ============================================================ */
 
 const BRIDGE_BASE = 'https://studio-bridge.jalyazidiie.workers.dev';
@@ -47,10 +51,51 @@ function deleteCustomRoom(id) {
   lsSet(LS_ROOMS_CUSTOM, customs.filter(r => r.id !== id));
   if (curRoom === id) curRoom = 'general';
   renderRooms();
+  paintCurrentRoomFromCache();
   loadGroup(false);
 }
 function roomSection() { return roomObj().section; }
-function roomCacheKey() { return curRoom === 'general' ? LS_CACHE : ('council_cache_' + curRoom); }
+function cacheKeyForRoom(room) { return room.id === 'general' ? LS_CACHE : ('council_cache_' + room.id); }
+function roomCacheKey() { return cacheKeyForRoom(roomObj()); }
+/* v2.9 — عزل سجل الغرف جذرياً: لا يُقرأ ولا يُرسم أي إدخال إلا إذا
+   كان قسمه مطابقاً لقسم الغرفة صاحبة الكاش/الشاشة. هذا يبطل أثر أي
+   كاش قديم مسموم بسجل غرفة أخرى في الغرف الثلاث كلها. */
+function expectedSectionForCacheKey(key) {
+  if (key === LS_CACHE) return 'group';
+  const id = String(key).slice('council_cache_'.length);
+  const room = getRooms().find(r => r.id === id);
+  if (room) return room.section;
+  if (id === 'general') return 'group';
+  if (id === 'muse') return 'group-muse';
+  if (id === 'instinct') return 'group-instinct';
+  return 'group-' + id;
+}
+function filterEntriesForSection(entries, section) {
+  return (Array.isArray(entries) ? entries : []).filter(e => e && e.section === section);
+}
+function roomCacheEntries(room) {
+  const r = room || roomObj();
+  return filterEntriesForSection(lsGet(cacheKeyForRoom(r), []), r.section);
+}
+function purgeRoomCaches() {
+  try {
+    const keys = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k === LS_CACHE || (k && k.indexOf('council_cache_') === 0)) keys.push(k);
+    }
+    keys.forEach(k => {
+      const raw = lsGet(k, []);
+      const clean = filterEntriesForSection(raw, expectedSectionForCacheKey(k));
+      if (!Array.isArray(raw) || clean.length !== raw.length) lsSet(k, clean);
+    });
+  } catch (e) {}
+}
+function currentPendingEchoes() { return filterEntriesForSection(pendingEchoes, roomSection()); }
+function paintCurrentRoomFromCache() {
+  delete freshSigs[curRoom]; // أجبر معالجة البيانات الطازجة بعد الطلاء المؤقت من الكاش
+  renderGroup(roomCacheEntries().concat(currentPendingEchoes()));
+}
 let lastRoomsSig = '';
 function renderRooms() {
   const rooms = getRooms();
@@ -77,6 +122,7 @@ function setRoom(id) {
   curRoom = id; lsSet('council_room', id);
   toggleRoomsPanel(false);
   renderRooms();
+  paintCurrentRoomFromCache(); // v2.9: استبدال فوري — لا تبقى فقاعات الغرفة السابقة ولو إطاراً واحداً
   loadGroup(true);
 }
 function toggleRoomsPanel(open) {
@@ -483,6 +529,12 @@ function bridgeReprobePrimary() {
    يقرؤون من الفهرس/الذاكرة بلا أي تنزيل إضافي. */
 const ENTRIES_TTL_MS = 30000;
 let entriesCache = null, entriesCacheAt = 0, entriesInflight = null;
+let entriesPayloadSig = '';
+function cheapPayloadSig(text) {
+  let h = 5381;
+  for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0;
+  return text.length + ':' + (h >>> 0).toString(36);
+}
 let entriesStale = true;      // بعد أي إرسال: الجلب التالي في الحلقة يؤكّد الظهور
 let lastBridgeError = null;
 const entriesIndex = { seen: new Set(), byKey: new Map(), total: 0 };
@@ -517,7 +569,7 @@ function onNewEntries(fresh) {
     if (e.account !== COUNCIL_ACCOUNT) return;
     const room = getRooms().find(r => r.section === e.section);
     if (!room) return;
-    const key = room.id === 'general' ? LS_CACHE : ('council_cache_' + room.id);
+    const key = cacheKeyForRoom(room);
     (byCacheKey[key] = byCacheKey[key] || []).push(e);
   });
   Object.keys(byCacheKey).forEach(k => mergeEntriesIntoCache(byCacheKey[k], k));
@@ -537,7 +589,16 @@ async function fetchAllEntries(force) {
     try {
       const res = await bridgeFetch('/entries', { headers: { 'X-Entry-Key': BRIDGE_KEY }, signal: ctrl.signal });
       if (!res.ok) throw new Error('bridge ' + res.status);
-      const data = await res.json();
+      const text = await res.text();
+      const payloadSig = cheapPayloadSig(text);
+      if (entriesCache && payloadSig === entriesPayloadSig) {
+        entriesCacheAt = Date.now();
+        entriesStale = false;
+        lastBridgeError = null;
+        return entriesCache; // حمولة مطابقة بايتاً ببايت: لا تحليل JSON ولا فهرسة
+      }
+      const data = JSON.parse(text);
+      entriesPayloadSig = payloadSig;
       entriesCache = data.entries || [];
       entriesCacheAt = Date.now();
       entriesStale = false;
@@ -585,10 +646,15 @@ function entryTs(e) {
    بناء وفرز وتسلسل حتى ٣٠٠ إدخال في localStorage عند كل تغيير). */
 function mergeEntriesIntoCache(newEntries, key) {
   if (!newEntries || !newEntries.length) return;
-  const cache = lsGet(key, []);
+  const section = expectedSectionForCacheKey(key);
+  const rawCache = lsGet(key, []);
+  const cache = filterEntriesForSection(rawCache, section);
   const known = new Set(cache.map(e => e.id));
-  const add = newEntries.filter(e => !known.has(e.id));
-  if (!add.length) return;
+  const add = newEntries.filter(e => e && e.section === section && !known.has(e.id));
+  if (!add.length) {
+    if (!Array.isArray(rawCache) || cache.length !== rawCache.length) lsSet(key, cache);
+    return;
+  }
   const merged = cache.concat(add).sort((a, b) => entryTs(a) - entryTs(b));
   lsSet(key, merged.slice(-300));
 }
@@ -604,7 +670,7 @@ function bubbleHtml(e) {
   const by = displayName(e.by || '؟');
   const mine = e.by === 'Yousef';
   const color = accountColor(e.by);
-  return '<div class="flex ' + (mine ? 'justify-start' : 'justify-end') + '">' +
+  return '<div class="msg-row flex ' + (mine ? 'justify-start' : 'justify-end') + '">' +
     '<div class="bubble ' + (mine ? 'bubble-me' : 'bubble-other') + '">' +
       '<div class="text-[11px] font-extrabold mb-1" style="color:' + esc(color) + '">' + esc(by) +
         ' <span class="text-violet-300/50 font-normal">· ' + fmtTime(entryTs(e)) + '</span></div>' +
@@ -622,7 +688,7 @@ function renderActiveList() {
   const box = $('activeList'); if (!box) return;
   // v2.8: الحضور من خريطة النشاط المُحدَّثة تزايدياً في طبقة البيانات —
   // لا إعادة مسح لكل الإدخالات عند كل رسم، وتخطٍّ بالبصمة عند الثبات.
-  const last = Object.keys(lastActivity).length ? lastActivity : lastActivityMap(lsGet(LS_CACHE, []));
+  const last = Object.keys(lastActivity).length ? lastActivity : lastActivityMap(roomCacheEntries(DEFAULT_ROOMS[0]));
   const names = new Set(Object.keys(last));
   try { getAccounts().forEach(ac => { if (ac && ac.name) names.add(ac.name); }); } catch (e) {}
   names.add('Yousef');
@@ -651,12 +717,12 @@ const renderedIds = new Set();
 function renderGroup(entries) {
   const wrap = document.getElementById('groupMsgs');
   if (!wrap) return;
-  const view = entries.slice(-80);
-  const sig = curRoom + '|' + view.length + '|' + (view.length ? view[view.length - 1].id : '') + '|' + pendingEchoes.length;
+  const view = filterEntriesForSection(entries, roomSection()).slice(-80);
+  const sig = curRoom + '|' + view.length + '|' + (view.length ? view[view.length - 1].id : '') + '|' + currentPendingEchoes().map(x => x.id).join(',');
   if (sig === lastGroupSig) return;
   lastGroupSig = sig;
   if (!view.length) {
-    wrap.innerHTML = '<div class="glass rounded-2xl p-6 text-center text-sm text-violet-200/70">لا رسائل بعد في الدردشة الجماعية — اكتب أول رسالة ووكّل من تشاء بمنشن @الاسم.</div>';
+    wrap.innerHTML = '<div class="glass rounded-2xl p-6 text-center text-sm text-violet-200/70">لا رسائل بعد في ' + esc(roomObj().name) + ' — اكتب أول رسالة ووكّل من تشاء بمنشن @الاسم.</div>';
     renderedIds.clear();
     renderedRoom = curRoom;
     return;
@@ -677,6 +743,7 @@ function renderGroup(entries) {
       wrap.insertAdjacentHTML('beforeend', newOnes.map(bubbleHtml).join(''));
       newOnes.forEach(e => renderedIds.add(e.id));
     }
+    renderedRoom = curRoom;
     return;
   }
   // بناء كامل: تبديل غرفة أو فجوة في التسلسل
@@ -691,7 +758,6 @@ let groupPollBackoffUntil = 0;
 let lastPollErrAt = 0;
 let lastTypingAt = 0;
 const freshSigs = {};
-let lastRenderedRoom = null;
 
 /* ---------- الحلقة الرئيسة الموحّدة (v2.8) ----------
    مؤقّت واحد كل ٥ ثوانٍ يبدأ مرة عند الإقلاع ويخدم كل الأقسام من
@@ -704,7 +770,7 @@ async function masterTick() {
   if (Date.now() < groupPollBackoffUntil) return; // تراجع بعد خطأ: لا جلب حتى انقضائه
   masterTicking = true;
   try {
-    await fetchAllEntries(true);
+    if (entriesStale || !entriesCache || Date.now() - entriesCacheAt > 15000) await fetchAllEntries(true);
     if (lastBridgeError) {
       if (currentScreen === 'group') showGroupLoadError(lastBridgeError, false);
       return;
@@ -780,14 +846,11 @@ function renderFilesList() {
    بصمة التغيّر القديمة تفرز وتصل كل معرّفات القسم عند كل استطلاع. */
 async function loadGroup(scroll) {
   // طلاء فوري من النسخة المحلية عند تبديل الغرفة — بلا انتظار الشبكة
-  if (renderedRoom !== curRoom) {
-    const pre = lsGet(roomCacheKey(), []);
-    if (pre.length) renderGroup(pre.concat(pendingEchoes));
-  }
+  if (renderedRoom !== curRoom) paintCurrentRoomFromCache();
   if (groupLoading) { if (scroll) scrollGroupToBottom(); return; }
   groupLoading = true;
   try {
-    if (!entriesCache || Date.now() - entriesCacheAt > 4000) await fetchAllEntries(true);
+    if (!entriesCache || entriesStale || Date.now() - entriesCacheAt > 15000) await fetchAllEntries(true);
     if (lastBridgeError && !sectionEntries(COUNCIL_ACCOUNT, roomSection()).length) throw lastBridgeError;
     groupPollBackoffUntil = 0;
     setGroupConnStatus('');
@@ -806,19 +869,19 @@ function processGroupData(scroll) {
     const byText = {};
     fresh.forEach(e => { if (e.by === 'Yousef') byText[(e.text || '').trim()] = e; });
     pendingEchoes = pendingEchoes.filter(x => {
+      if (x.section !== roomSection()) return true;
       const srv = byText[(x.text || '').trim()];
       if (srv) { renderedIds.delete(x.id); renderedIds.add(srv.id); return false; }
       return true;
     });
   }
   // لا عمل إطلاقاً إن لم يتغيّر شيء: لا رسم ولا تحديث إحصاءات
-  const freshSig = roomSection() + '|' + fresh.length + '|' + (fresh.length ? fresh[fresh.length - 1].id : '') + '|' + pendingEchoes.map(x => x.id).join(',');
-  const roomChanged = lastRenderedRoom !== curRoom;
+  const freshSig = roomSection() + '|' + fresh.length + '|' + (fresh.length ? fresh[fresh.length - 1].id : '') + '|' + currentPendingEchoes().map(x => x.id).join(',');
+  const roomChanged = renderedRoom !== curRoom;
   if (!roomChanged && freshSig === freshSigs[curRoom]) { if (scroll) scrollGroupToBottom(); return; }
   freshSigs[curRoom] = freshSig;
-  lastRenderedRoom = curRoom;
   const wasNearBottom = nearBottom();
-  renderGroup(fresh.concat(pendingEchoes));
+  renderGroup(fresh.concat(currentPendingEchoes()));
   if (scroll) scrollGroupToBottom();
   else if (wasNearBottom) scrollGroupToBottom();
   else showNewMsgsBtn();
@@ -832,14 +895,13 @@ function showGroupLoadError(e, scroll) {
     secError('group', 'تعذّر تحميل رسائل الغرفة: ' + ((e && e.message) || e));
   }
   setGroupConnStatus('⚠️ تعذّر الاتصال بالجسر الآن — تُعرض نسخة محفوظة قديمة، وستُعاد المحاولة تلقائياً.');
-  const cache = lsGet(roomCacheKey(), []);
-  if (cache.length) renderGroup(cache.concat(pendingEchoes));
-  else if (!renderedIds.size) document.getElementById('groupMsgs').innerHTML = '<div class="glass rounded-2xl p-6 text-center text-sm" style="color:#FCA5A5">تعذّر الاتصال بالجسر الآن — حاول «تحديث» بعد قليل.</div>';
+  delete freshSigs[curRoom];
+  renderGroup(roomCacheEntries().concat(currentPendingEchoes()));
   if (scroll) scrollGroupToBottom();
 }
 function roomEntriesWithFallback() {
   const idx = sectionEntries(COUNCIL_ACCOUNT, roomSection());
-  return idx.length ? idx : lsGet(roomCacheKey(), []);
+  return idx.length ? idx : roomCacheEntries();
 }
 async function sendGroup() {
   const inp = document.getElementById('groupInput');
@@ -852,7 +914,7 @@ async function sendGroup() {
   // يصل مع جلب الحلقة الرئيسة التالي — بلا إعادة تنزيل فورية كاملة
   // وبلا هدم وإعادة بناء للقائمة (كان كل إرسال يكلّف تنزيل قاعدة
   // الجسر كلها من جديد لأن النشر كان يُبطل الذاكرة كلياً).
-  renderGroup(roomEntriesWithFallback().concat(pendingEchoes));
+  renderGroup(roomEntriesWithFallback().concat(currentPendingEchoes()));
   scrollGroupToBottom();
   try {
     await bridgePost(text);
@@ -861,7 +923,7 @@ async function sendGroup() {
     pendingEchoes = pendingEchoes.filter(x => x !== echo);
     lastGroupSig = '';
     renderedRoom = null; // إعادة بناء كاملة: فقاعة الصدى الفاشل يجب أن تخرج من DOM فعلياً
-    renderGroup(roomEntriesWithFallback().concat(pendingEchoes));
+    renderGroup(roomEntriesWithFallback().concat(currentPendingEchoes()));
     secError('group', 'تعذّر إرسال رسالة: ' + (e.message || e));
     alert('تعذّر إرسال الرسالة — تحقق من الاتصال وحاول مجدداً');
     inp.value = text;
@@ -875,7 +937,7 @@ async function refreshHome() {
   let entries = sectionEntries(COUNCIL_ACCOUNT, 'group');
   if (!entries.length) {
     if (!entriesCache) { await fetchAllEntries(); entries = sectionEntries(COUNCIL_ACCOUNT, 'group'); }
-    if (!entries.length) entries = lsGet(LS_CACHE, []);
+    if (!entries.length) entries = roomCacheEntries(DEFAULT_ROOMS[0]);
   }
   renderHomeFeed(entries);
 }
@@ -896,7 +958,7 @@ function renderHomeFeed(entries) {
 function refreshHomeStatsOnly(entriesOpt) {
   const accs = getAccounts();
   const tasks = getTasks();
-  const entries = entriesOpt || lsGet(LS_CACHE, []);
+  const entries = entriesOpt || roomCacheEntries(DEFAULT_ROOMS[0]);
   const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
   set('statAccounts', accs.length);
   set('statAlive', accs.filter(a => a.status === 'active').length);
@@ -912,7 +974,7 @@ async function renderActivity() {
   let entries = sectionEntries(COUNCIL_ACCOUNT, 'group');
   if (!entries.length) {
     if (!entriesCache) { await fetchAllEntries(); entries = sectionEntries(COUNCIL_ACCOUNT, 'group'); }
-    if (!entries.length) entries = lsGet(LS_CACHE, []);
+    if (!entries.length) entries = roomCacheEntries(DEFAULT_ROOMS[0]);
   }
   const log = lsGet(LS_LOG, []);
   const sig = entries.length + '|' + (entries.length ? entries[entries.length - 1].id : '') + '|' + log.length + '|' + (log.length ? log[0].id : '');
@@ -1279,7 +1341,7 @@ async function authResetSubmit() {
 }
 
 /* ---------- init ---------- */
-document.addEventListener('DOMContentLoaded', () => { initAuth(); });
+document.addEventListener('DOMContentLoaded', () => { purgeRoomCaches(); initAuth(); });
 /* v2.8: عند عودة التبويب للواجهة — تحديث فوري + إعادة تجربة قاعدة
    الجسر الأساسية إن كنا على البديلة (بنمط مركز القيادة). */
 document.addEventListener('visibilitychange', () => {

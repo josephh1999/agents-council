@@ -7,21 +7,20 @@
 <meta name="theme-color" content="#12081f">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="icon-192.png">
-<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="tailwind.css">
 <style>
   * { font-family: 'Segoe UI', system-ui, -apple-system, Tahoma, Arial, sans-serif; }
   html, body { height: 100%; }
   body {
     background: linear-gradient(160deg, #12081f 0%, #1e0f33 55%, #160a2a 100%);
-    background-attachment: fixed;
     color: #EDE9FE;
   }
   .glass {
-    background: rgba(255,255,255,0.045);
+    background: rgba(35,18,58,0.92);
     border: 1px solid rgba(139,92,246,0.22);
-    box-shadow: 0 8px 32px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.05);
-    backdrop-filter: blur(10px);
+    box-shadow: 0 2px 10px rgba(0,0,0,0.22);
   }
+  .msg-row { content-visibility: auto; contain-intrinsic-size: auto 96px; }
   .aurora-text {
     background: linear-gradient(90deg, #8B5CF6, #22D3EE);
     -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -34,7 +33,7 @@
   .center-btn {
     width: 60px; height: 60px; border-radius: 9999px;
     background: linear-gradient(135deg, #8B5CF6, #22D3EE);
-    box-shadow: 0 6px 24px rgba(139,92,246,.55), 0 0 0 5px #170b29;
+    box-shadow: 0 3px 12px rgba(139,92,246,.45), 0 0 0 5px #170b29;
     transform: translateY(-16px);
     display: flex; align-items: center; justify-content: center;
     font-size: 26px; color: #fff;
@@ -169,7 +168,7 @@
 
       <button onclick="lockApp()" class="w-full glass rounded-2xl p-3 mt-4 text-sm font-bold" style="color:#FCA5A5">🔒 قفل التطبيق</button>
 
-      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.8</div>
+      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.9</div>
     </aside>
   </div>
 
@@ -236,7 +235,7 @@
 
     <!-- GROUP CHAT -->
     <section id="screen-group" class="screen">
-      <div id="roomChips" class="flex gap-2 mb-3 flex-wrap" style="position:sticky;top:58px;z-index:20;background:rgba(18,8,31,.92);backdrop-filter:blur(10px);padding:8px 4px;border-radius:14px"></div>
+      <div id="roomChips" class="flex gap-2 mb-3 flex-wrap" style="position:sticky;top:58px;z-index:20;background:rgba(18,8,31,.97);padding:8px 4px;border-radius:14px"></div>
       <div class="glass rounded-2xl p-3 mb-3 flex items-center justify-between">
         <div>
           <div class="font-extrabold" id="groupRoomTitle">💬 الدردشة الجماعية</div>
@@ -331,7 +330,7 @@
   </div>
 
   <!-- ===== Bottom nav ===== -->
-  <nav class="fixed bottom-0 inset-x-0 z-30" style="background:rgba(18,8,31,.92);border-top:1px solid rgba(139,92,246,.3);backdrop-filter:blur(12px)">
+  <nav class="fixed bottom-0 inset-x-0 z-30" style="background:rgba(18,8,31,.97);border-top:1px solid rgba(139,92,246,.3)">
     <div class="max-w-3xl mx-auto grid grid-cols-5 items-end px-2 pt-2 pb-3">
       <button class="nav-btn flex flex-col items-center gap-1 text-[11px]" data-nav="home" onclick="go('home')"><span class="nav-ico text-xl">🏠</span>الرئيسية</button>
       <button class="nav-btn flex flex-col items-center gap-1 text-[11px]" data-nav="accounts" onclick="go('accounts')"><span class="nav-ico text-xl">👥</span>الحسابات</button>
