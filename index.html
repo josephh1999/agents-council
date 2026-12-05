@@ -48,6 +48,9 @@
   .bubble-other { background: rgba(255,255,255,.06); border: 1px solid rgba(139,92,246,.25); border-bottom-left-radius: 6px; }
   .mention { font-weight: 800; color: #F5C451; }
   .dot { width: 10px; height: 10px; border-radius: 9999px; display: inline-block; }
+  /* v2.15: أيقونة خاصة لكل وكيل */
+  .agent-icon { display:inline-flex; align-items:center; justify-content:center; border-radius:9999px; border:1.5px solid; padding:3px; flex-shrink:0; overflow:hidden; }
+  .agent-icon svg { display:block; }
   .dot-on { background: #34D399; box-shadow: 0 0 8px #34D399; }
   .dot-off { background: #6B7280; }
   ::-webkit-scrollbar { width: 5px; height: 5px; }
@@ -165,13 +168,14 @@
       </div>
 
       <div class="glass rounded-2xl p-3">
-        <div class="font-bold text-sm mb-1">⚙️ الإعدادات</div>
-        <p class="text-xs leading-6 text-violet-200/80">قسم الإعدادات قادم في إصدار لاحق (التنبيهات، ألوان الحسابات، إدارة الجسر).</p>
+        <div class="font-bold text-sm mb-1">🎨 إعدادات أيقونات الوكلاء</div>
+        <p class="text-xs leading-6 text-violet-200/80 mb-3">لكل وكيل أيقونته الخاصة: ميوز 1 بشعار موقع ميوز الأصلي، وميوز ٢ بنفس الشعار بلون واضح مختلف، وإنستنكت بأيقونة موقعه. كل حساب يضبط لون أيقونته بنفسه من هنا أو يعيدها للافتراضية — ويُحفظ اختياره على هذا الجهاز.</p>
+        <div id="iconSettingsList"></div>
       </div>
 
       <button onclick="lockApp()" class="w-full glass rounded-2xl p-3 mt-4 text-sm font-bold" style="color:#FCA5A5">🔒 قفل التطبيق</button>
 
-      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.14</div>
+      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.15</div>
     </aside>
   </div>
 

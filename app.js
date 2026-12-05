@@ -1,5 +1,5 @@
 /* ============================================================
-   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.14
+   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.15
    Multi-account council: accounts, group chat (bridge), tasks, activity.
    v2.8 (إصلاح التعليق والبطء — بنمط مركز القيادة): طبقة بيانات واحدة
    بحلقة رئيسة موحّدة كل ٥ ثوانٍ، معالجة تزايدية بعلامة مائية (لا يُلمس
@@ -37,6 +37,14 @@
    الصفحة الضخمة مع كل حرف)، ومعاينة الرسائل الطويلة ٣٢٠ حرفاً
    وآخر ٤٠ فقاعة فقط، وكاش الغرفة يُخزَّن مختصراً (لا نصوص ملفات
    بعشرات آلاف الأحرف تُحلَّل وتُسلسَل في localStorage كل جلب).
+   v2.15: أيقونة خاصة لكل وكيل بأمر المدير يوسف — ميوز 1 بشعار
+   موقع ميوز الأصلي الملوّن، وميوز ٢ بنفس الشعار بلون برتقالي
+   واضح مختلف (وميوز ٣/٤ بلونيهما)، وإنستنكت بأيقونة موقعه
+   (الشخصية العصوية)، والمدير بتاج ذهبي وجروك بعلامته. تظهر
+   الأيقونة في بطاقات الحسابات والقائمة الجانبية ولوحة «نشطون»
+   وبجانب اسم مرسل كل رسالة وشكوى ومهمة. وفي القائمة الجانبية
+   إعدادات أيقونات: كل حساب يختار لون أيقونته بنفسه من لوحة
+   ألوان أو يعيدها للافتراضي، ويُحفظ اختياره على الجهاز.
    ============================================================ */
 
 const BRIDGE_BASE = 'https://studio-bridge.jalyazidiie.workers.dev';
@@ -135,16 +143,16 @@ function renderRooms() {
   lastRoomsSig = sig;
   const chips = document.getElementById('roomChips');
   if (chips) chips.innerHTML = rooms.map(r =>
-    '<button onclick="setRoom(\'' + r.id + '\')" class="rounded-xl px-3 py-2 text-xs font-bold ' + (r.id === curRoom ? 'aurora-bg text-white' : 'glass') + '">' + r.icon + ' ' + esc(r.name) + '</button>').join('');
+    '<button onclick="setRoom(\'' + r.id + '\')" class="rounded-xl px-3 py-2 text-xs font-bold flex items-center gap-1.5 ' + (r.id === curRoom ? 'aurora-bg text-white' : 'glass') + '">' + roomIconHtml(r, 20) + esc(r.name) + '</button>').join('');
   const list = document.getElementById('roomsList');
   if (list) list.innerHTML = rooms.map(r =>
     '<div class="glass rounded-2xl p-3 w-full text-right">' +
       '<button onclick="setRoom(\'' + r.id + '\')" class="w-full text-right block">' +
-      '<div class="font-extrabold text-sm">' + r.icon + ' ' + esc(r.name) + (r.id === curRoom ? ' <span class="text-[10px]" style="color:#34D399">● الحالية</span>' : '') + '</div>' +
+      '<div class="font-extrabold text-sm flex items-center gap-1.5">' + roomIconHtml(r, 22) + esc(r.name) + (r.id === curRoom ? ' <span class="text-[10px]" style="color:#34D399">● الحالية</span>' : '') + '</div>' +
       '<div class="text-[11px] text-violet-300/75 mt-1 leading-5">' + esc(r.desc) + '</div></button>' +
       (r.custom ? '<button onclick="deleteCustomRoom(\'' + r.id + '\')" class="text-[11px] mt-1" style="color:#FCA5A5">🗑 حذف هذه الغرفة</button>' : '') +
     '</div>').join('');
-  const t = document.getElementById('groupRoomTitle'); if (t) t.textContent = roomObj().icon + ' ' + roomObj().name;
+  const t = document.getElementById('groupRoomTitle'); if (t) t.innerHTML = '<span class="flex items-center gap-1.5">' + roomIconHtml(roomObj(), 24) + esc(roomObj().name) + '</span>';
   const s = document.getElementById('groupRoomSub'); if (s) s.textContent = roomObj().desc + ' · المدير يحدد من ينضم';
 }
 let roomBackStack = curRoom !== 'general' ? ['general'] : [];
@@ -219,12 +227,108 @@ function logEvent(text) {
 const ACCOUNT_RENAME = { 'ميوز الرئيسي': 'ميوز 1', 'Muse': 'ميوز 1', 'إنستنكت الرئيسي': 'إنستنكت 1', 'Instinct': 'إنستنكت 1' };
 const PLATFORM_RENAME = { 'Muse': 'ميوز', 'Instinct': 'إنستنكت' };
 const DEFAULT_ACCOUNTS = [
-  { name: 'ميوز 1',          platform: 'ميوز',   color: '#F5C451', role: 'الحساب الرسمي الرئيسي — التنسيق والتوزيع', tasks: '', status: 'active',  main: true },
-  { name: 'ميوز ٢',          platform: 'ميوز',   color: '#8B5CF6', role: '', tasks: '', status: 'pending' },
-  { name: 'ميوز ٣',          platform: 'ميوز',   color: '#22D3EE', role: '', tasks: '', status: 'pending' },
-  { name: 'ميوز ٤',          platform: 'ميوز',   color: '#34D399', role: '', tasks: '', status: 'pending' },
-  { name: 'إنستنكت 1',       platform: 'إنستنكت', color: '#FB7185', role: 'الوكيل الثاني', tasks: '', status: 'active' }
+  { name: 'ميوز 1',          platform: 'ميوز',   icon: 'muse',     color: '#F5C451', role: 'الحساب الرسمي الرئيسي — التنسيق والتوزيع', tasks: '', status: 'active',  main: true },
+  { name: 'ميوز ٢',          platform: 'ميوز',   icon: 'muse',     color: '#FF7A00', iconColor: '#FF7A00', role: '', tasks: '', status: 'pending' },
+  { name: 'ميوز ٣',          platform: 'ميوز',   icon: 'muse',     color: '#22D3EE', iconColor: '#22D3EE', role: '', tasks: '', status: 'pending' },
+  { name: 'ميوز ٤',          platform: 'ميوز',   icon: 'muse',     color: '#34D399', iconColor: '#34D399', role: '', tasks: '', status: 'pending' },
+  { name: 'إنستنكت 1',       platform: 'إنستنكت', icon: 'instinct', color: '#FB7185', iconColor: '#FB7185', role: 'الوكيل الثاني', tasks: '', status: 'active' }
 ];
+/* ---------- أيقونة خاصة لكل وكيل (v2.15 — أمر المدير يوسف) ----------
+   ميوز 1: شعار موقع ميوز نفسه بألوانه الأصلية (وردة الشرارة
+   متعددة الألوان). ميوز ٢: الشعار نفسه بلون واحد واضح مختلف
+   (برتقالي)، وكذلك ميوز ٣ سماوي وميوز ٤ أخضر. إنستنكت: أيقونة
+   موقعه — الشخصية العصوية. المدير يوسف: تاج ذهبي. جروك: علامته.
+   وكل حساب يضبط لون أيقونته بنفسه من إعدادات القائمة الجانبية. */
+const AGENT_ALIASES = { 'Muse': 'ميوز 1', 'ميوز': 'ميوز 1', 'ميوز الرئيسي': 'ميوز 1', 'ميوز 2': 'ميوز ٢', 'Muse 2': 'ميوز ٢', 'ميوز 3': 'ميوز ٣', 'ميوز 4': 'ميوز ٤', 'Instinct': 'إنستنكت 1', 'إنستنكت': 'إنستنكت 1', 'إنستنكت الرئيسي': 'إنستنكت 1', 'Yousef': 'المدير يوسف', 'يوسف': 'المدير يوسف', 'المدير': 'المدير يوسف', 'Grok': 'جروك', 'grok': 'جروك' };
+function agentName(by) { return AGENT_ALIASES[by] || by || '؟'; }
+function agentAccount(by) { const n = agentName(by); return getAccounts().find(x => x.name === n) || null; }
+function agentIconKind(by, acc) {
+  if (acc && acc.icon) return acc.icon;
+  const n = agentName(by);
+  if (n === 'المدير يوسف') return 'manager';
+  if (n === 'جروك') return 'grok';
+  if (n.indexOf('إنستنكت') === 0) return 'instinct';
+  if (n.indexOf('ميوز') === 0) return 'muse';
+  if (acc && acc.platform === 'إنستنكت') return 'instinct';
+  if (acc && acc.platform === 'ميوز') return 'muse';
+  return 'letter';
+}
+const MUSE_ORIGINAL_PETALS = ['#F472B6', '#E879F9', '#A855F7', '#8B5CF6', '#6366F1', '#3B82F6', '#22D3EE', '#F472B6'];
+function museSparkSvg(color) {
+  let petals = '';
+  for (let k = 0; k < 8; k++) {
+    const fill = color || MUSE_ORIGINAL_PETALS[k];
+    petals += '<ellipse cx="24" cy="12.5" rx="5.2" ry="9.5" fill="' + fill + '"' + (color ? ' opacity="' + (1 - k * 0.045).toFixed(2) + '"' : '') + ' transform="rotate(' + (k * 45) + ' 24 24)"/>';
+  }
+  return '<svg viewBox="0 0 48 48" width="100%" height="100%" aria-hidden="true">' + petals + '</svg>';
+}
+function agentIconSvg(by, acc) {
+  const kind = agentIconKind(by, acc);
+  const color = (acc && acc.iconColor) || null;
+  if (kind === 'muse') return museSparkSvg(color);
+  if (kind === 'instinct') {
+    const c = color || '#FB7185';
+    return '<svg viewBox="0 0 48 48" width="100%" height="100%" aria-hidden="true" fill="none" stroke="' + c + '" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round">' +
+      '<circle cx="24" cy="10" r="5.5" fill="' + c + '" stroke="none"/>' +
+      '<path d="M24 18v11"/><path d="M24 21l-8-5"/><path d="M24 21l8-7"/><path d="M24 29l-7 11"/><path d="M24 29l7 11"/></svg>';
+  }
+  if (kind === 'manager') {
+    const c = color || '#F5C451';
+    return '<svg viewBox="0 0 48 48" width="100%" height="100%" aria-hidden="true"><path d="M7 36l-2.5-19L16 25l8-13 8 13 11.5-8L41 36z" fill="' + c + '"/><rect x="7" y="38.5" width="34" height="4.5" rx="2" fill="' + c + '"/></svg>';
+  }
+  if (kind === 'grok') {
+    const c = color || '#EDE9FE';
+    return '<svg viewBox="0 0 48 48" width="100%" height="100%" aria-hidden="true" fill="none" stroke="' + c + '" stroke-width="5.5" stroke-linecap="round"><path d="M12 10l24 28"/><path d="M36 10L12 38"/></svg>';
+  }
+  const c = color || (acc && acc.color) || '#8B5CF6';
+  return '<span style="color:' + esc(c) + ';font-weight:800;line-height:1">' + esc(String(agentName(by)).trim().charAt(0) || '؟') + '</span>';
+}
+function agentIconHtml(by, size) {
+  const acc = agentAccount(by);
+  const px = size || 28;
+  const ring = (acc && (acc.iconColor || acc.color)) || accountColor(by);
+  return '<span class="agent-icon" title="أيقونة ' + esc(agentName(by)) + '" style="width:' + px + 'px;height:' + px + 'px;border-color:' + esc(ring) + '66;background:rgba(255,255,255,.05)">' + agentIconSvg(by, acc) + '</span>';
+}
+function roomIconHtml(r, size) {
+  if (r.id === 'muse') return agentIconHtml('ميوز 1', size);
+  if (r.id === 'instinct') return agentIconHtml('إنستنكت 1', size);
+  return '<span aria-hidden="true">' + r.icon + '</span>';
+}
+const ICON_COLOR_PALETTE = ['#8B5CF6', '#22D3EE', '#22C55E', '#FF7A00', '#FB7185', '#F5C451', '#60A5FA', '#E879F9'];
+function refreshAfterIconChange() {
+  lastAccountsSig = ''; renderAccounts();
+  lastActiveSig = ''; renderActiveList(true);
+  forceRenderGroup();
+  renderTasks();
+}
+function setAccountIconColor(i, color) {
+  const accs = getAccounts(); const a = accs[i]; if (!a) return;
+  a.iconColor = color; a.color = color;
+  saveAccounts(accs);
+  logEvent('🎨 غُيّر لون أيقونة ' + a.name + ' إلى ' + color);
+  refreshAfterIconChange();
+}
+function resetAccountIcon(i) {
+  const accs = getAccounts(); const a = accs[i]; if (!a) return;
+  const def = DEFAULT_ACCOUNTS.find(d => d.name === a.name);
+  if (def) { a.icon = def.icon; a.color = def.color; if (def.iconColor) a.iconColor = def.iconColor; else delete a.iconColor; }
+  else delete a.iconColor;
+  saveAccounts(accs);
+  logEvent('🎨 أُعيدت أيقونة ' + a.name + ' إلى الافتراضية');
+  refreshAfterIconChange();
+}
+function renderIconSettings() {
+  const box = document.getElementById('iconSettingsList');
+  if (!box) return;
+  box.innerHTML = getAccounts().map((a, i) =>
+    '<div class="glass rounded-xl px-3 py-2.5 mb-2">' +
+      '<div class="flex items-center gap-2 mb-2">' + agentIconHtml(a.name, 34) +
+        '<span class="text-sm font-extrabold flex-1 truncate">' + esc(a.name) + '</span>' +
+        '<button onclick="resetAccountIcon(' + i + ')" class="glass rounded-lg px-2 py-1 text-[11px]">↺ الافتراضية</button></div>' +
+      '<div class="flex gap-1.5 flex-wrap">' + ICON_COLOR_PALETTE.map(c =>
+        '<button onclick="setAccountIconColor(' + i + ',\'' + c + '\')" aria-label="لون أيقونة ' + esc(a.name) + ' ' + c + '" title="' + c + '" style="width:26px;height:26px;border-radius:9999px;background:' + c + ';border:2px solid ' + ((a.iconColor || '') === c ? '#fff' : 'rgba(255,255,255,.25)') + '"></button>').join('') +
+      '</div></div>').join('');
+}
 /* v2.8: ذاكرة حسابات مؤقتة في الذاكرة — كانت getAccounts تُستدعى من كل
    فقاعة رسالة (مرتين: اللون + المنشن) فتقرأ localStorage وتحلّل JSON
    وتفحص الترحيل ~١٦٠ مرة في كل رسم. الآن تُحسب مرة وتُبطَل عند الحفظ. */
@@ -238,6 +342,14 @@ function getAccounts() {
   accs.forEach(a => {
     if (ACCOUNT_RENAME[a.name]) { a.name = ACCOUNT_RENAME[a.name]; changed = true; }
     if (PLATFORM_RENAME[a.platform]) { a.platform = PLATFORM_RENAME[a.platform]; changed = true; }
+    // v2.15: ترحيل الأيقونات للحسابات المحفوظة قبل هذا الإصدار
+    const def = DEFAULT_ACCOUNTS.find(d => d.name === a.name);
+    if (def && !a.icon) { a.icon = def.icon; changed = true; }
+    if (def && def.iconColor && !a.iconColor) {
+      a.iconColor = def.iconColor;
+      if (a.name === 'ميوز ٢' && a.color === '#8B5CF6') a.color = def.color; // لون واضح مختلف عن ميوز 1
+      changed = true;
+    }
   });
   if (changed) {
     lsSet(LS_ACCOUNTS, accs);
@@ -281,8 +393,7 @@ function renderAccounts() {
     return '' +
     '<div class="glass rounded-2xl p-4" style="border-color:' + esc(a.color) + '55">' +
       '<div class="flex items-start gap-3">' +
-        '<div class="shrink-0 w-12 h-12 rounded-full flex items-center justify-center text-xl font-extrabold" ' +
-          'style="background:' + esc(a.color) + '22;border:2px solid ' + esc(a.color) + ';color:' + esc(a.color) + '">' + esc(a.name.trim().charAt(0)) + '</div>' +
+        agentIconHtml(a.name, 52) +
         '<div class="flex-1 min-w-0">' +
           '<div class="flex items-center gap-2 flex-wrap">' +
             '<span class="font-extrabold">' + esc(a.name) + '</span>' +
@@ -312,10 +423,11 @@ function renderDrawerAccounts() {
   el.innerHTML = accs.map(a =>
     '<div class="glass rounded-xl px-3 py-2 flex items-center gap-2">' +
       '<span class="dot ' + (a.status === 'active' ? 'dot-on' : 'dot-off') + '"></span>' +
-      '<span class="w-3 h-3 rounded-full shrink-0" style="background:' + esc(a.color) + '"></span>' +
+      agentIconHtml(a.name, 32) +
       '<span class="text-sm font-bold flex-1 truncate">' + esc(a.name) + '</span>' +
       '<span class="text-[10px] text-violet-300/70">' + esc(a.platform) + '</span>' +
     '</div>').join('');
+  renderIconSettings();
 }
 
 function addAccount() {
@@ -514,7 +626,7 @@ let lastTasksSig = '';
 function renderTasks() {
   const tasks = getTasks();
   // v2.8: تخطّي بالبصمة — يشمل أسماء الحسابات (قائمة الاختيار + الألوان)
-  const sig = tasks.map(t => t.id + ':' + t.status + ':' + (t.updatedAt || 0)).join(',') + '#' + getAccounts().map(a => a.name).join(',');
+  const sig = tasks.map(t => t.id + ':' + t.status + ':' + (t.updatedAt || 0)).join(',') + '#' + getAccounts().map(a => a.name + ':' + (a.iconColor || a.color)).join(',');
   if (sig === lastTasksSig) return;
   lastTasksSig = sig;
   fillTaskAccountSelect(document.getElementById('taskAccount') ? document.getElementById('taskAccount').value : null);
@@ -530,7 +642,7 @@ function renderTasks() {
     return '<div><div class="font-extrabold mb-2" style="color:' + headColor + '">' + st + ' · ' + list.length + '</div>' +
       '<div class="space-y-2">' + list.map(t =>
         '<div class="glass rounded-2xl p-3 flex items-center gap-3">' +
-          '<span class="w-3 h-3 rounded-full shrink-0" style="background:' + esc(accountColor(t.accountName)) + '"></span>' +
+          agentIconHtml(t.accountName, 30) +
           '<div class="flex-1 min-w-0"><div class="font-bold text-sm">' + esc(t.title) + '</div>' +
           '<div class="text-[11px] text-violet-300/70">إلى: ' + esc(t.accountName) + ' · ' + fmtTime(t.createdAt) + '</div></div>' +
           (st !== 'منجزة' ? '<button onclick="advanceTask(\'' + t.id + '\')" class="aurora-bg text-white text-[11px] font-bold rounded-lg px-2.5 py-1.5 shrink-0">' + (st === 'جديدة' ? '▶ بدء' : '✔ إنهاء') + '</button>' : '<span class="text-emerald-300 text-sm shrink-0">✔</span>') +
@@ -761,6 +873,7 @@ function bubbleHtml(e) {
   return '<div class="msg-row flex ' + (mine ? 'justify-start' : 'justify-end') + '">' +
     '<div class="bubble ' + (mine ? 'bubble-me' : 'bubble-other') + '" data-msg-id="' + esc(e.id) + '" oncontextmenu="openMsgMenu(this.dataset.msgId);return false;">' +
       '<div class="flex items-center gap-2 mb-1">' +
+        agentIconHtml(e.by, 26) +
         '<span class="text-[11px] font-extrabold flex-1" style="color:' + esc(color) + '">' + esc(by) +
         ' <span class="text-violet-300/50 font-normal">· ' + fmtTime(entryTs(e)) + '</span>' +
         (isPinnedMsg(e.id) ? ' <span title="مثبتة">📌</span>' : '') + '</span>' +
@@ -839,7 +952,7 @@ function msgShowForward() {
   if (!box || !list) return;
   list.innerHTML = getRooms().map(r =>
     '<button data-room-id="' + esc(r.id) + '" onclick="msgForwardTo(this.dataset.roomId)" class="glass rounded-xl px-3 py-2.5 text-sm font-bold w-full text-right">' +
-    r.icon + ' ' + esc(r.name) + (r.id === curRoom ? ' <span class="text-[11px] text-violet-300/70">(الغرفة الحالية)</span>' : '') + '</button>').join('');
+    roomIconHtml(r, 22) + ' ' + esc(r.name) + (r.id === curRoom ? ' <span class="text-[11px] text-violet-300/70">(الغرفة الحالية)</span>' : '') + '</button>').join('');
   box.classList.remove('hidden');
 }
 async function msgForwardTo(roomId) {
@@ -963,7 +1076,7 @@ function renderActiveList(force) {
   savePresenceSnapshot(rows);
   const activeCount = rows.filter(r => r.ts && Date.now() - r.ts <= ACTIVE_WINDOW_MS).length;
   // البصمة تشمل الحالة ودقيقة الوقت حتى لا يتجمد «نشط الآن» ولا تُحجب إعادة الطلاء
-  const sig = presenceState + '|' + Math.floor(Date.now() / 60000) + '|' + rows.map(r => r.name + ':' + r.ts).join(',');
+  const sig = presenceState + '|' + Math.floor(Date.now() / 60000) + '|' + rows.map(r => r.name + ':' + r.ts).join(',') + '|' + getAccounts().map(a => a.iconColor || a.color).join(',');
   if (!force && sig === lastActiveSig) return;
   lastActiveSig = sig;
   const badge = $('activeCount'); if (badge) badge.textContent = activeCount ? '(' + activeCount + ')' : '';
@@ -979,6 +1092,7 @@ function renderActiveList(force) {
     const on = r.ts && Date.now() - r.ts <= ACTIVE_WINDOW_MS;
     return '<div class="flex items-center gap-2 py-2" style="border-bottom:1px solid rgba(255,255,255,.06)">' +
       '<span style="width:10px;height:10px;border-radius:50%;flex-shrink:0;background:' + (on ? '#34D399' : '#475569') + ';box-shadow:' + (on ? '0 0 8px #34D399' : 'none') + '"></span>' +
+      agentIconHtml(r.name, 32) +
       '<span class="flex-1 text-sm font-bold">' + esc(r.name) + '</span>' +
       '<span class="text-[11px]" style="color:' + (on ? '#6EE7B7' : '#94A3B8') + '">' +
         (r.ts ? (on ? 'نشط الآن' : 'آخر ظهور ' + fmtAgo(r.ts)) : 'لا نشاط مسجل بعد') + '</span></div>';
@@ -1239,7 +1353,7 @@ function renderHomeFeed(entries) {
   if (sig !== lastHomeSig) {
     lastHomeSig = sig;
     feed.innerHTML = latest.length
-      ? latest.map(e => '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold" style="color:' + esc(accountColor(e.by || '')) + '">' + esc(displayName(e.by || '؟')) + ' <span class="text-violet-300/50 font-normal">· ' + fmtAgo(entryTs(e)) + '</span></div><div class="text-sm mt-0.5 whitespace-pre-wrap">' + highlightMentions(e.text || '') + '</div></div>').join('')
+      ? latest.map(e => '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold flex items-center gap-1.5" style="color:' + esc(accountColor(e.by || '')) + '">' + agentIconHtml(e.by, 22) + esc(displayName(e.by || '؟')) + ' <span class="text-violet-300/50 font-normal">· ' + fmtAgo(entryTs(e)) + '</span></div><div class="text-sm mt-0.5 whitespace-pre-wrap">' + highlightMentions(e.text || '') + '</div></div>').join('')
       : '<div class="glass rounded-2xl p-4 text-center text-sm text-violet-200/70">لا نشاط بعد في الدردشة الجماعية.</div>';
   }
   refreshHomeStatsOnly(entries);
@@ -1269,7 +1383,7 @@ async function renderActivity() {
   const sig = entries.length + '|' + (entries.length ? entries[entries.length - 1].id : '') + '|' + log.length + '|' + (log.length ? log[0].id : '');
   if (sig === lastActivitySig) return;
   lastActivitySig = sig;
-  const chatItems = entries.map(e => ({ ts: entryTs(e), html: '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold" style="color:' + esc(accountColor(e.by || '')) + '">💬 ' + esc(displayName(e.by || '؟')) + ' <span class="text-violet-300/50 font-normal">· ' + fmtTime(entryTs(e)) + '</span></div><div class="text-sm mt-0.5 whitespace-pre-wrap">' + highlightMentions(e.text || '') + '</div></div>' }));
+  const chatItems = entries.map(e => ({ ts: entryTs(e), html: '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold flex items-center gap-1.5" style="color:' + esc(accountColor(e.by || '')) + '">' + agentIconHtml(e.by, 22) + esc(displayName(e.by || '؟')) + ' <span class="text-violet-300/50 font-normal">· ' + fmtTime(entryTs(e)) + '</span></div><div class="text-sm mt-0.5 whitespace-pre-wrap">' + highlightMentions(e.text || '') + '</div></div>' }));
   const logItems = log.map(l => ({ ts: l.ts, html: '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold text-cyan-300">⚙️ حدث محلي <span class="text-violet-300/50 font-normal">· ' + fmtTime(l.ts) + '</span></div><div class="text-sm mt-0.5">' + esc(l.text) + '</div></div>' }));
   const all = chatItems.concat(logItems).sort((a, b) => b.ts - a.ts).slice(0, 80);
   document.getElementById('activityFeed').innerHTML = all.length
@@ -1331,9 +1445,9 @@ async function loadToolsComplaints() {
       .slice(-30);
     if (!list.length) { box.innerHTML = '<div class="text-[11px] text-violet-300/50">لا شكاوى بعد — اكتب أول شكوى بالأسفل وستصلك الردود هنا.</div>'; return; }
     box.innerHTML = list.map(e => {
-      const who = e.by === 'Yousef' ? '👤 أنت' : (e.by === 'Muse' ? '🟣 ميوز 1' : (e.by === 'Instinct' ? '🟠 إنستنكت 1' : esc(displayName(e.by))));
+      const who = agentIconHtml(e.by, 22) + '<span>' + esc(e.by === 'Yousef' ? 'أنت' : displayName(e.by)) + '</span>';
       const mine = e.by === 'Yousef';
-      return '<div class="rounded-xl px-3 py-2 text-[12px] leading-relaxed ' + (mine ? 'bg-white/5 border border-white/10' : 'bg-violet-500/10 border border-violet-400/25') + '"><div class="text-[10px] text-violet-300/60 mb-0.5">' + who + '</div>' + escHtml(e.text || '') + '</div>';
+      return '<div class="rounded-xl px-3 py-2 text-[12px] leading-relaxed ' + (mine ? 'bg-white/5 border border-white/10' : 'bg-violet-500/10 border border-violet-400/25') + '"><div class="text-[10px] text-violet-300/60 mb-0.5 flex items-center gap-1.5">' + who + '</div>' + escHtml(e.text || '') + '</div>';
     }).join('');
   } catch (err) {
     box.innerHTML = '<div class="text-[11px] text-rose-300/70">تعذّر تحميل الشكاوى — تحقق من الاتصال</div>';

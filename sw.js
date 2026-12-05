@@ -1,5 +1,5 @@
 /* الحسابات المتعددة - مجلس الوكلاء — Service Worker */
-const CACHE_NAME = 'agents-council-v21'; // v2.14: إصلاح تعليق مربع الإدخال عند النقر (تجميد الجلب عند التركيز + بلا إعادة تخطيط + كاش مختصر)
+const CACHE_NAME = 'agents-council-v22'; // v2.15: أيقونة خاصة لكل وكيل (ميوز 1 بشعار الموقع، ميوز ٢ بنفسه بلون واضح، إنستنكت بأيقونة موقعه) + إعدادات ألوان الأيقونات
 const CORE = ['./', './index.html', './app.js', './tailwind.css', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
