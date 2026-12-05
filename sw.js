@@ -1,5 +1,5 @@
 /* الحسابات المتعددة - مجلس الوكلاء — Service Worker */
-const CACHE_NAME = 'agents-council-v19'; // v2.12: إعدادات الرسالة (إعادة توجيه…) + زر شكاوى صغير في كل قسم
+const CACHE_NAME = 'agents-council-v20'; // v2.13: إصلاح تعليق مربع النص (طيّ الرسائل الطويلة + تأجيل المعالجة أثناء الكتابة)
 const CORE = ['./', './index.html', './app.js', './tailwind.css', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {

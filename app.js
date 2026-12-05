@@ -1,5 +1,5 @@
 /* ============================================================
-   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.12
+   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.13
    Multi-account council: accounts, group chat (bridge), tasks, activity.
    v2.8 (إصلاح التعليق والبطء — بنمط مركز القيادة): طبقة بيانات واحدة
    بحلقة رئيسة موحّدة كل ٥ ثوانٍ، معالجة تزايدية بعلامة مائية (لا يُلمس
@@ -24,6 +24,13 @@
    توجيه لغرفة أخرى، نسخ، مشاركة، تثبيت، تعديل وإعادة إرسال لرسائل
    المدير، إخفاء من الجهاز) + زر شكاوى صغير ظاهر في كل قسم يفتح
    لوحة أخطاء/شكاوى ذلك القسم بعينه.
+   v2.13: إصلاح تعليق مربع النص وتأخره (شكوى المدير): الرسائل
+   الطويلة جداً (أجزاء ملفات بعشرات آلاف الأحرف) تُطوى افتراضياً
+   في الفقاعة مع زر عرض كامل عند الطلب بدل رسمها كلها في الصفحة،
+   والحلقة الرئيسة تؤجّل الجلب/الرسم أثناء الكتابة النشطة، وبصمة
+   الحمولة تُحسب من عيّنات لا من كل بايت، ومربع النص يتمدد مع
+   الكتابة بخط ١٦px، وذاكرة للمثبتة/المخفية بدل تحليل localStorage
+   لكل فقاعة، وشريط المثبتة لا يُعاد طلاؤه بلا تغيير.
    ============================================================ */
 
 const BRIDGE_BASE = 'https://studio-bridge.jalyazidiie.workers.dev';
@@ -364,6 +371,17 @@ function fillTaskAccountSelect(preselect) {
 }
 
 let editingTaskId = null;
+let groupGrowRaf = 0;
+function autoGrowGroupInput() {
+  if (groupGrowRaf) return; // v2.13: قياس واحد لكل إطار، لا مع كل حرف
+  groupGrowRaf = requestAnimationFrame(() => {
+    groupGrowRaf = 0;
+    const inp = document.getElementById('groupInput'); if (!inp) return;
+    inp.style.height = 'auto';
+    inp.style.height = Math.min(inp.scrollHeight, 112) + 'px';
+    inp.style.overflowY = inp.scrollHeight > 112 ? 'auto' : 'hidden';
+  });
+}
 function autoGrowTaskTitle() {
   const tt = document.getElementById('taskTitle');
   if (!tt) return;
@@ -569,9 +587,14 @@ const ENTRIES_TTL_MS = 30000;
 let entriesCache = null, entriesCacheAt = 0, entriesInflight = null;
 let entriesPayloadSig = '';
 function cheapPayloadSig(text) {
+  // v2.13: عيّنات (رأس/وسط/ذيل) بدل مسح الحمولة كلها حرفاً حرفاً
+  // على الخيط الرئيس — كانت مئات آلاف الأحرف تُجزّأ كل جلب فتجمّد
+  // الكتابة لحظياً. الإدخالات الجديدة تُلحق في الذيل، والطول يتغيّر.
   let h = 5381;
-  for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0;
-  return text.length + ':' + (h >>> 0).toString(36);
+  const n = text.length;
+  const spans = [[0, 4096], [Math.max(0, (n >> 1) - 2048), Math.min(n, (n >> 1) + 2048)], [Math.max(0, n - 8192), n]];
+  for (const sp of spans) for (let i = sp[0]; i < sp[1] && i < n; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0;
+  return n + ':' + (h >>> 0).toString(36);
 }
 let entriesStale = true;      // بعد أي إرسال: الجلب التالي في الحلقة يؤكّد الظهور
 let lastBridgeError = null;
@@ -708,8 +731,9 @@ function highlightMentions(text) {
 const msgById = {};
 const LS_PINNED = 'council_pinned_msgs';
 const LS_HIDDEN = 'council_hidden_msgs';
-function pinnedIds() { const v = lsGet(LS_PINNED, []); return Array.isArray(v) ? v : []; }
-function hiddenIds() { const v = lsGet(LS_HIDDEN, []); return Array.isArray(v) ? v : []; }
+let pinnedCache = null, hiddenCache = null; // v2.13: لا تحليل localStorage لكل فقاعة
+function pinnedIds() { if (!pinnedCache) { const v = lsGet(LS_PINNED, []); pinnedCache = Array.isArray(v) ? v : []; } return pinnedCache; }
+function hiddenIds() { if (!hiddenCache) { const v = lsGet(LS_HIDDEN, []); hiddenCache = Array.isArray(v) ? v : []; } return hiddenCache; }
 function isPinnedMsg(id) { return pinnedIds().indexOf(id) >= 0; }
 function bubbleHtml(e) {
   msgById[e.id] = e;
@@ -724,8 +748,30 @@ function bubbleHtml(e) {
         (isPinnedMsg(e.id) ? ' <span title="مثبتة">📌</span>' : '') + '</span>' +
         '<button data-msg-id="' + esc(e.id) + '" onclick="openMsgMenu(this.dataset.msgId)" class="glass rounded-full shrink-0" style="width:28px;height:28px;font-size:15px;line-height:1" aria-label="إعدادات الرسالة" title="إعدادات الرسالة">⋯</button>' +
       '</div>' +
-      '<div class="text-sm whitespace-pre-wrap">' + highlightMentions(e.text || '') + '</div>' +
+      bubbleTextHtml(e) +
     '</div></div>';
+}
+/* v2.13: طيّ الرسائل الطويلة جداً — رسم عشرات آلاف الأحرف في
+   فقاعات الغرفة كان يجعل الصفحة ثقيلة فيعلق مربع النص ويتأخر
+   مع كل حرف. تُعرض بداية الرسالة وزر «عرض كاملة» يفتحها عند
+   الطلب فقط؛ النص الكامل محفوظ في msgById للنسخ/الرد/التوجيه. */
+const BUBBLE_COLLAPSE_AT = 2000, BUBBLE_PREVIEW_CHARS = 1200;
+function bubbleTextHtml(e) {
+  const t = String(e.text || '');
+  if (t.length <= BUBBLE_COLLAPSE_AT)
+    return '<div class="text-sm whitespace-pre-wrap">' + highlightMentions(t) + '</div>';
+  return '<div class="text-sm whitespace-pre-wrap" id="bt-' + esc(e.id) + '">' +
+    highlightMentions(t.slice(0, BUBBLE_PREVIEW_CHARS)) + '…' +
+    '<button data-msg-id="' + esc(e.id) + '" onclick="toggleBubbleFull(this)" class="block mt-2 glass rounded-lg px-3 py-1.5 text-xs font-bold">📄 عرض الرسالة كاملة (' + t.length.toLocaleString('ar-EG') + ' حرف)</button></div>';
+}
+function toggleBubbleFull(btn) {
+  const e = findMsg(btn.dataset.msgId); if (!e) return;
+  const box = document.getElementById('bt-' + e.id); if (!box) return;
+  const full = String(e.text || '');
+  if (box.dataset.open === '1') { box.dataset.open = ''; box.innerHTML = bubbleTextHtml(e).replace(/^<div[^>]*>|<\/div>$/g, ''); return; }
+  box.dataset.open = '1';
+  box.innerHTML = highlightMentions(full) +
+    '<button data-msg-id="' + esc(e.id) + '" onclick="toggleBubbleFull(this)" class="block mt-2 glass rounded-lg px-3 py-1.5 text-xs font-bold">📄 طيّ الرسالة</button>';
 }
 let msgMenuEntry = null;
 function findMsg(id) {
@@ -804,7 +850,7 @@ function msgTogglePin() {
   const e = msgMenuEntry; if (!e) return;
   let pins = pinnedIds();
   pins = pins.indexOf(e.id) >= 0 ? pins.filter(x => x !== e.id) : pins.concat([e.id]);
-  lsSet(LS_PINNED, pins.slice(-100));
+  pinnedCache = pins.slice(-100); lsSet(LS_PINNED, pinnedCache);
   closeMsgMenu();
   forceRenderGroup();
 }
@@ -820,7 +866,7 @@ function msgEditResend() {
 function msgHide() {
   const e = msgMenuEntry; if (!e) return;
   if (!confirm('إخفاء هذه الرسالة من جهازك فقط؟ (تبقى على الجسر وعند بقية الحسابات)')) return;
-  lsSet(LS_HIDDEN, hiddenIds().concat([e.id]).slice(-500));
+  hiddenCache = hiddenIds().concat([e.id]).slice(-500); lsSet(LS_HIDDEN, hiddenCache);
   closeMsgMenu();
   forceRenderGroup();
 }
@@ -829,10 +875,14 @@ function forceRenderGroup() {
   renderGroup(roomEntriesWithFallback().concat(currentPendingEchoes()));
   renderPinnedBar();
 }
+let lastPinnedSig = null;
 function renderPinnedBar() {
   const bar = document.getElementById('pinnedBar'); if (!bar) return;
   const pins = pinnedIds();
   const here = sectionEntries(COUNCIL_ACCOUNT, roomSection()).filter(e => pins.indexOf(e.id) >= 0);
+  const sig = curRoom + '|' + here.map(e => e.id).join(',');
+  if (sig === lastPinnedSig) return; // v2.13: لا إعادة طلاء بلا تغيير
+  lastPinnedSig = sig;
   if (!here.length) { bar.classList.add('hidden'); bar.innerHTML = ''; return; }
   bar.classList.remove('hidden');
   bar.innerHTML = '<div class="font-extrabold text-[11px] mb-1">📌 مثبتة في هذه الغرفة (' + here.length + ')</div>' +
@@ -980,6 +1030,10 @@ let masterTimer = null;
 let masterTicking = false;
 async function masterTick() {
   if (document.hidden || masterTicking) return;
+  // v2.13: أثناء الكتابة النشطة في مربع النص لا جلب ولا تحليل ولا
+  // رسم على الخيط الرئيس — تُرحَّل الدورة للتالية حتى لا يعلق الحرف.
+  const gi = document.getElementById('groupInput');
+  if (gi && document.activeElement === gi && Date.now() - lastTypingAt < 3000) return;
   if (Date.now() < groupPollBackoffUntil) return; // تراجع بعد خطأ: لا جلب حتى انقضائه
   masterTicking = true;
   try {
@@ -1120,7 +1174,7 @@ async function sendGroup() {
   const inp = document.getElementById('groupInput');
   const text = (inp.value || '').trim();
   if (!text) return;
-  inp.value = '';
+  inp.value = ''; autoGrowGroupInput();
   const echo = { id: 'local' + Date.now(), account: COUNCIL_ACCOUNT, section: roomSection(), by: 'Yousef', text: text };
   pendingEchoes.push(echo);
   // إرسال متفائل: الصدى يظهر فوراً، والنشر في الخلفية، وتأكيد الخادم
@@ -1428,7 +1482,7 @@ function initApp() {
   const inp = document.getElementById('groupInput');
   if (inp) {
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendGroup(); } });
-    inp.addEventListener('input', () => { lastTypingAt = Date.now(); });
+    inp.addEventListener('input', () => { lastTypingAt = Date.now(); autoGrowGroupInput(); });
   }
   const tt = document.getElementById('taskTitle');
   if (tt) { tt.addEventListener('input', autoGrowTaskTitle); autoGrowTaskTitle(); }

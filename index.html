@@ -255,7 +255,7 @@
       <div id="groupMsgs" class="space-y-3 pb-2 min-h-[40vh]"></div>
       <button id="newMsgsBtn" onclick="scrollGroupToBottom()" class="hidden fixed bottom-28 left-1/2 -translate-x-1/2 z-30 aurora-bg text-white text-xs font-bold rounded-full px-4 py-2 shadow-lg">↓ رسائل جديدة</button>
       <div class="sticky bottom-24 glass rounded-2xl p-2 flex gap-2 items-end">
-        <textarea id="groupInput" rows="1" placeholder="اكتب رسالتك… استخدم @الاسم لاستدعاء حساب" class="flex-1 bg-white/5 border border-violet-400/25 rounded-xl px-3 py-2 text-sm resize-none max-h-28"></textarea>
+        <textarea id="groupInput" rows="1" placeholder="اكتب رسالتك… استخدم @الاسم لاستدعاء حساب" autocomplete="off" autocapitalize="sentences" class="flex-1 bg-white/5 border border-violet-400/25 rounded-xl px-3 py-2 resize-none" style="font-size:16px;line-height:1.5;max-height:112px;overflow-y:hidden"></textarea>
         <button onclick="sendGroup()" class="aurora-bg text-white font-bold rounded-xl px-4 py-2 text-sm shrink-0">إرسال ➤</button>
       </div>
     </section>
