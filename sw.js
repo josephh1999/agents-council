@@ -1,5 +1,5 @@
 /* الحسابات المتعددة - مجلس الوكلاء — Service Worker */
-const CACHE_NAME = 'agents-council-v20'; // v2.13: إصلاح تعليق مربع النص (طيّ الرسائل الطويلة + تأجيل المعالجة أثناء الكتابة)
+const CACHE_NAME = 'agents-council-v21'; // v2.14: إصلاح تعليق مربع الإدخال عند النقر (تجميد الجلب عند التركيز + بلا إعادة تخطيط + كاش مختصر)
 const CORE = ['./', './index.html', './app.js', './tailwind.css', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {

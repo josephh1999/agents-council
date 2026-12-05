@@ -1,5 +1,5 @@
 /* ============================================================
-   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.13
+   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.14
    Multi-account council: accounts, group chat (bridge), tasks, activity.
    v2.8 (إصلاح التعليق والبطء — بنمط مركز القيادة): طبقة بيانات واحدة
    بحلقة رئيسة موحّدة كل ٥ ثوانٍ، معالجة تزايدية بعلامة مائية (لا يُلمس
@@ -31,6 +31,12 @@
    الحمولة تُحسب من عيّنات لا من كل بايت، ومربع النص يتمدد مع
    الكتابة بخط ١٦px، وذاكرة للمثبتة/المخفية بدل تحليل localStorage
    لكل فقاعة، وشريط المثبتة لا يُعاد طلاؤه بلا تغيير.
+   v2.14: ما زال التعليق عند النقر على مربع الإدخال (شكوى المدير
+   الثانية): النقر نفسه صار يجمّد أي جلب/تحليل ٥ ثوانٍ (لا الكتابة
+   فقط)، وتمدد المربع بلا قراءة scrollHeight (كانت تجبر إعادة تخطيط
+   الصفحة الضخمة مع كل حرف)، ومعاينة الرسائل الطويلة ٣٢٠ حرفاً
+   وآخر ٤٠ فقاعة فقط، وكاش الغرفة يُخزَّن مختصراً (لا نصوص ملفات
+   بعشرات آلاف الأحرف تُحلَّل وتُسلسَل في localStorage كل جلب).
    ============================================================ */
 
 const BRIDGE_BASE = 'https://studio-bridge.jalyazidiie.workers.dev';
@@ -95,6 +101,11 @@ function roomCacheEntries(room) {
   const r = room || roomObj();
   return filterEntriesForSection(lsGet(cacheKeyForRoom(r), []), r.section);
 }
+function slimCacheEntry(e) {
+  const t = String((e && e.text) || '');
+  if (t.length <= 1500) return e;
+  return Object.assign({}, e, { text: t.slice(0, 1500) + '…' });
+}
 function purgeRoomCaches() {
   try {
     const keys = [];
@@ -104,8 +115,9 @@ function purgeRoomCaches() {
     }
     keys.forEach(k => {
       const raw = lsGet(k, []);
-      const clean = filterEntriesForSection(raw, expectedSectionForCacheKey(k));
-      if (!Array.isArray(raw) || clean.length !== raw.length) lsSet(k, clean);
+      const clean = filterEntriesForSection(raw, expectedSectionForCacheKey(k)).slice(-80).map(slimCacheEntry);
+      // v2.14: اختصر أي كاش قديم ضخم مرة واحدة عند الإقلاع
+      if (!Array.isArray(raw) || JSON.stringify(clean).length !== JSON.stringify(raw).length) lsSet(k, clean);
     });
   } catch (e) {}
 }
@@ -371,16 +383,19 @@ function fillTaskAccountSelect(preselect) {
 }
 
 let editingTaskId = null;
-let groupGrowRaf = 0;
+let lastGroupInputH = 0;
 function autoGrowGroupInput() {
-  if (groupGrowRaf) return; // v2.13: قياس واحد لكل إطار، لا مع كل حرف
-  groupGrowRaf = requestAnimationFrame(() => {
-    groupGrowRaf = 0;
-    const inp = document.getElementById('groupInput'); if (!inp) return;
-    inp.style.height = 'auto';
-    inp.style.height = Math.min(inp.scrollHeight, 112) + 'px';
-    inp.style.overflowY = inp.scrollHeight > 112 ? 'auto' : 'hidden';
-  });
+  // v2.14: بلا قراءة scrollHeight إطلاقاً — كانت تجبر المتصفح على
+  // إعادة تخطيط صفحة الدردشة الضخمة مع كل حرف فيعلق المربع.
+  // الارتفاع يُقدَّر من طول النص وأسطرته ويُكتب فقط عند تغيّره.
+  const inp = document.getElementById('groupInput'); if (!inp) return;
+  const v = inp.value || '';
+  const lines = v.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 34)), 0);
+  const h = Math.min(112, Math.max(42, lines * 24 + 18));
+  if (h === lastGroupInputH) return;
+  lastGroupInputH = h;
+  inp.style.height = h + 'px';
+  inp.style.overflowY = h >= 112 ? 'auto' : 'hidden';
 }
 function autoGrowTaskTitle() {
   const tt = document.getElementById('taskTitle');
@@ -717,7 +732,10 @@ function mergeEntriesIntoCache(newEntries, key) {
     return;
   }
   const merged = cache.concat(add).sort((a, b) => entryTs(a) - entryTs(b));
-  lsSet(key, merged.slice(-300));
+  // v2.14: الكاش المحلي مختصر — نصوص الملفات الضخمة لا تُخزَّن كاملة
+  // (تحليلها/تسلسلها في localStorage كان يجمّد مربع النص كل جلب)؛
+  // النص الكامل يأتي من الجسر، والملفات نفسها في زر «الملفات».
+  lsSet(key, merged.slice(-80).map(slimCacheEntry));
 }
 function highlightMentions(text) {
   let out = esc(text);
@@ -755,7 +773,7 @@ function bubbleHtml(e) {
    فقاعات الغرفة كان يجعل الصفحة ثقيلة فيعلق مربع النص ويتأخر
    مع كل حرف. تُعرض بداية الرسالة وزر «عرض كاملة» يفتحها عند
    الطلب فقط؛ النص الكامل محفوظ في msgById للنسخ/الرد/التوجيه. */
-const BUBBLE_COLLAPSE_AT = 2000, BUBBLE_PREVIEW_CHARS = 1200;
+const BUBBLE_COLLAPSE_AT = 700, BUBBLE_PREVIEW_CHARS = 320; // v2.14: معاينة قصيرة — صفحة أخف عند فتح لوحة المفاتيح
 function bubbleTextHtml(e) {
   const t = String(e.text || '');
   if (t.length <= BUBBLE_COLLAPSE_AT)
@@ -786,7 +804,7 @@ function openMsgMenu(id) {
   if (!e) return;
   msgMenuEntry = e;
   const prev = document.getElementById('msgMenuPreview');
-  if (prev) prev.textContent = displayName(e.by || '؟') + ' · ' + fmtTime(entryTs(e)) + '\n' + (e.text || '');
+  if (prev) prev.textContent = displayName(e.by || '؟') + ' · ' + fmtTime(entryTs(e)) + '\n' + String(e.text || '').slice(0, 500);
   const fb = document.getElementById('msgForwardBox'); if (fb) fb.classList.add('hidden');
   const mine = e.by === 'Yousef';
   const btn = (fn, label) => '<button onclick="' + fn + '" class="glass rounded-xl px-3 py-2.5 text-sm font-bold text-right">' + label + '</button>';
@@ -979,7 +997,7 @@ function renderGroup(entries) {
   const wrap = document.getElementById('groupMsgs');
   if (!wrap) return;
   const hidden = hiddenIds();
-  const view = filterEntriesForSection(entries, roomSection()).filter(e => hidden.indexOf(e.id) < 0).slice(-80);
+  const view = filterEntriesForSection(entries, roomSection()).filter(e => hidden.indexOf(e.id) < 0).slice(-40); // v2.14: آخر ٤٠ فقط
   renderPinnedBar();
   const sig = curRoom + '|' + view.length + '|' + (view.length ? view[view.length - 1].id : '') + '|' + currentPendingEchoes().map(x => x.id).join(',');
   if (sig === lastGroupSig) return;
@@ -1030,10 +1048,14 @@ let masterTimer = null;
 let masterTicking = false;
 async function masterTick() {
   if (document.hidden || masterTicking) return;
-  // v2.13: أثناء الكتابة النشطة في مربع النص لا جلب ولا تحليل ولا
-  // رسم على الخيط الرئيس — تُرحَّل الدورة للتالية حتى لا يعلق الحرف.
+  // v2.14: النقر على مربع الإدخال نفسه يجمّد الجلب/التحليل/الرسم
+  // ٥ ثوانٍ كاملة (lastTypingAt يُضبط عند النقر والتركيز لا الكتابة
+  // فقط)، وما دام المربع مركزاً لا جلب إلا كل ٣٠ ثانية — حمولة
+  // الجسر ~٧٠٠KB وتحليلها على هاتف المدير كان يعلق لحظة النقر.
   const gi = document.getElementById('groupInput');
-  if (gi && document.activeElement === gi && Date.now() - lastTypingAt < 3000) return;
+  const giFocused = gi && document.activeElement === gi;
+  if (giFocused && Date.now() - lastTypingAt < 5000) return;
+  if (giFocused && entriesCache && Date.now() - entriesCacheAt < 30000) return;
   if (Date.now() < groupPollBackoffUntil) return; // تراجع بعد خطأ: لا جلب حتى انقضائه
   masterTicking = true;
   try {
@@ -1483,6 +1505,9 @@ function initApp() {
   if (inp) {
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendGroup(); } });
     inp.addEventListener('input', () => { lastTypingAt = Date.now(); autoGrowGroupInput(); });
+    // v2.14: لحظة النقر/التركيز نفسها محمية من أي عمل ثقيل
+    inp.addEventListener('pointerdown', () => { lastTypingAt = Date.now(); });
+    inp.addEventListener('focus', () => { lastTypingAt = Date.now(); });
   }
   const tt = document.getElementById('taskTitle');
   if (tt) { tt.addEventListener('input', autoGrowTaskTitle); autoGrowTaskTitle(); }
