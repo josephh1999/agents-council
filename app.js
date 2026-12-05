@@ -1,5 +1,5 @@
 /* ============================================================
-   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.9
+   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.10
    Multi-account council: accounts, group chat (bridge), tasks, activity.
    v2.8 (إصلاح التعليق والبطء — بنمط مركز القيادة): طبقة بيانات واحدة
    بحلقة رئيسة موحّدة كل ٥ ثوانٍ، معالجة تزايدية بعلامة مائية (لا يُلمس
@@ -13,6 +13,11 @@
    تطهير الكاش المسموم عند الإقلاع + طلاء فوري عند التبديل)، وإلغاء
    Tailwind CDN والتمويه الخلفي، وجلب الجسر عند الحاجة فقط مع
    تخطي تحليل الحمولة الثابتة.
+   v2.10: إصلاح قائمة «نشطون» — مهلة لكل محاولة نقل على حدة (كانت
+   إشارة إلغاء واحدة مشتركة تقتل الانتقال للوسيط عند تعليق
+   workers.dev)، وطلاء فوري لخمسة صفوف ثابتة من آخر بيانات محفوظة
+   مع حالة تحميل/خطأ صادقة، ونشاط من غرف المجلس ونبضات مراسلة
+   الوكلاء.
    ============================================================ */
 
 const BRIDGE_BASE = 'https://studio-bridge.jalyazidiie.workers.dev';
@@ -503,15 +508,38 @@ function renderTasks() {
 const BRIDGE_BASES = [BRIDGE_BASE, 'https://studio-broker.vercel.app/api/bridge'];
 let bridgeBaseIdx = 0;
 let bridgePrimaryProbeAt = 0;
-async function bridgeFetch(path, opts) {
+/* v2.10: مهلة مستقلة لكل محاولة. كان المستدعي يمرّر إشارة إلغاء
+   واحدة مشتركة لكل القواعد: عند تعليق workers.dev (محجوب على شبكة
+   المدير) تنقضي المهلة فتُلغى المحاولة الأولى، ثم ترث محاولة الوسيط
+   الإشارة الملغاة نفسها فتفشل فوراً — أي أن الانتقال للبديل لم يكن
+   يحدث أبداً عند التعليق، فتبقى البيانات (ومنها قائمة النشطين)
+   بلا تحديث. الآن لكل محاولة مؤقّتها الخاص، وإلغاء المستدعي وحده
+   يوقف كل شيء بلا انتقال. */
+async function bridgeFetch(path, opts, timeoutMs) {
+  opts = opts || {};
+  const perAttemptMs = timeoutMs || 8000;
   let lastErr = null;
   for (let step = 0; step < BRIDGE_BASES.length; step++) {
     const idx = (bridgeBaseIdx + step) % BRIDGE_BASES.length;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), perAttemptMs);
+    const callerSignal = opts.signal;
+    const onCallerAbort = () => ctrl.abort();
+    if (callerSignal) {
+      if (callerSignal.aborted) ctrl.abort();
+      else callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+    }
     try {
-      const res = await fetch(BRIDGE_BASES[idx] + path, opts);
+      const res = await fetch(BRIDGE_BASES[idx] + path, Object.assign({}, opts, { signal: ctrl.signal }));
       if (step > 0) bridgeBaseIdx = idx; // قاعدة لاحقة نجحت: ثبّتها عاملةً
       return res;
-    } catch (e) { lastErr = e; /* فشل شبكي: جرّب القاعدة التالية */ }
+    } catch (e) {
+      lastErr = e; /* فشل شبكي/مهلة: جرّب القاعدة التالية */
+      if (callerSignal && callerSignal.aborted) throw e;
+    } finally {
+      clearTimeout(timer);
+      if (callerSignal) callerSignal.removeEventListener('abort', onCallerAbort);
+    }
   }
   throw lastErr || new Error('bridge unreachable');
 }
@@ -519,7 +547,9 @@ function bridgeReprobePrimary() {
   if (bridgeBaseIdx === 0) return;
   if (Date.now() - bridgePrimaryProbeAt < 60000) return;
   bridgePrimaryProbeAt = Date.now();
-  fetch(BRIDGE_BASES[0] + '/entries', { headers: { 'X-Entry-Key': BRIDGE_KEY } })
+  const ctrl = new AbortController();
+  setTimeout(() => ctrl.abort(), 6000);
+  fetch(BRIDGE_BASES[0] + '/entries', { headers: { 'X-Entry-Key': BRIDGE_KEY }, signal: ctrl.signal })
     .then(r => { if (r.ok) bridgeBaseIdx = 0; }).catch(() => {});
 }
 
@@ -545,7 +575,7 @@ function sectionEntries(account, section) {
 }
 function indexEntries(all) {
   // إن تقلّصت حمولة الجسر (إعادة ضبط الخادم) أعد بناء الفهرس من الصفر
-  if (all.length < entriesIndex.total) { entriesIndex.seen.clear(); entriesIndex.byKey.clear(); entriesIndex.total = 0; }
+  if (all.length < entriesIndex.total) { entriesIndex.seen.clear(); entriesIndex.byKey.clear(); entriesIndex.total = 0; Object.keys(lastActivity).forEach(k => delete lastActivity[k]); }
   const fresh = [];
   for (const e of all) {
     if (!e || !e.id || entriesIndex.seen.has(e.id)) continue;
@@ -554,7 +584,7 @@ function indexEntries(all) {
     if (!entriesIndex.byKey.has(k)) entriesIndex.byKey.set(k, []);
     entriesIndex.byKey.get(k).push(e);
     fresh.push(e);
-    if (e.account === COUNCIL_ACCOUNT) {
+    if (e.account === COUNCIL_ACCOUNT || e.account === 'agents-relay') {
       const ts = entryTs(e);
       if (ts && (!lastActivity[e.by] || ts > lastActivity[e.by])) lastActivity[e.by] = ts;
     }
@@ -577,17 +607,17 @@ function onNewEntries(fresh) {
   const tw = document.getElementById('toolsWrap');
   if (tw && !tw.classList.contains('hidden') && fresh.some(e => e.account === COUNCIL_ACCOUNT && e.section === COMPLAINTS_SECTION)) loadToolsComplaints();
   const aw = document.getElementById('activeWrap');
-  if (aw && !aw.classList.contains('hidden')) renderActiveList();
+  if (aw && !aw.classList.contains('hidden')) { presenceState = 'ok'; renderActiveList(); }
 }
 async function fetchAllEntries(force) {
   const now = Date.now();
   if (!force && entriesCache && !entriesStale && now - entriesCacheAt < ENTRIES_TTL_MS) return entriesCache;
   if (entriesInflight) return entriesInflight;
   entriesInflight = (async () => {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 12000); // v2.8: ١٢ ثانية (كانت ٤٥ — طلب معلّق واحد كان يجمّد التحديث كله)
     try {
-      const res = await bridgeFetch('/entries', { headers: { 'X-Entry-Key': BRIDGE_KEY }, signal: ctrl.signal });
+      // v2.10: مهلة ٨ ثوانٍ لكل قاعدة على حدة داخل bridgeFetch —
+      // تعليق الأساسية ينقل للوسيط بدل قتل المحاولتين معاً.
+      const res = await bridgeFetch('/entries', { headers: { 'X-Entry-Key': BRIDGE_KEY } }, 8000);
       if (!res.ok) throw new Error('bridge ' + res.status);
       const text = await res.text();
       const payloadSig = cheapPayloadSig(text);
@@ -609,7 +639,7 @@ async function fetchAllEntries(force) {
     } catch (e) {
       lastBridgeError = e;
       return entriesCache; // آخر نسخة جيدة تبقى معروضة بدل الفراغ
-    } finally { clearTimeout(timer); entriesInflight = null; }
+    } finally { entriesInflight = null; }
   })();
   return entriesInflight;
 }
@@ -677,33 +707,83 @@ function bubbleHtml(e) {
       '<div class="text-sm whitespace-pre-wrap">' + highlightMentions(e.text || '') + '</div>' +
     '</div></div>';
 }
-/* ---------- presence (نشطون) ---------- */
+/* ---------- presence (نشطون) — v2.10 ---------- */
 const ACTIVE_WINDOW_MS = 10 * 60 * 1000;
-function lastActivityMap(entries) { const last = {}; (entries || []).forEach(e => { if (e.account !== COUNCIL_ACCOUNT) return; const ts = parseInt(String(e.id || '').replace(/^e/, ''), 10); if (!ts) return; const by = e.by || ''; if (!last[by] || ts > last[by]) last[by] = ts; }); return last; }
-/* v2.8: حُذف تعريف fmtAgo المكرر الذي كان هنا (يبقى التعريف الأول). */
-async function openActivePanel() { const w = $('activeWrap'); if (w) w.classList.remove('hidden'); renderActiveList(); try { await fetchAllEntries(); renderActiveList(); } catch (e) {} }
+/* خمسة صفوف ثابتة دائماً بأسمائها المعروفة وكل أسمائها المستعارة في
+   الجسر — اللوحة لا تفرغ أبداً: تُطلى فوراً من آخر بيانات محفوظة
+   (لقطة محلية + كاش الغرف) ثم تُحدَّث من الجسر، مع سطر حالة صادق
+   (جارٍ التحديث / حُدّث الآن / تعذّر التحديث). النشاط من غرف المجلس
+   ومن دردشة/نبضات «مراسلة الوكلاء» (agents-relay) في الحمولة نفسها. */
+const PRESENCE_PEOPLE = [
+  { name: 'المدير يوسف', aliases: ['المدير يوسف', 'المدير', 'يوسف', 'Yousef'] },
+  { name: 'ميوز 1',      aliases: ['ميوز 1', 'ميوز', 'Muse', 'ميوز الرئيسي'] },
+  { name: 'إنستنكت',     aliases: ['إنستنكت', 'إنستنكت 1', 'Instinct', 'إنستنكت الرئيسي'] },
+  { name: 'ميوز ٢',      aliases: ['ميوز ٢', 'ميوز 2', 'Muse 2'] },
+  { name: 'جروك',        aliases: ['جروك', 'Grok', 'grok'] }
+];
+const LS_PRESENCE = 'council_presence_snapshot';
+let presenceState = 'idle'; // idle | loading | ok | error
+function presenceSnapshot() { const v = lsGet(LS_PRESENCE, {}); return (v && typeof v === 'object') ? v : {}; }
+function collectPresenceActivity() {
+  const map = {};
+  const add = (by, ts) => { if (by && ts && (!map[by] || ts > map[by])) map[by] = ts; };
+  Object.keys(lastActivity).forEach(k => add(k, lastActivity[k]));
+  try { getRooms().forEach(r => roomCacheEntries(r).forEach(e => add(e.by, entryTs(e)))); } catch (e) {}
+  const snap = presenceSnapshot();
+  Object.keys(snap).forEach(k => add(k, snap[k]));
+  return map;
+}
+function presenceRows() {
+  const map = collectPresenceActivity();
+  return PRESENCE_PEOPLE.map(person => {
+    let ts = 0;
+    person.aliases.forEach(a => { if (map[a] && map[a] > ts) ts = map[a]; });
+    return { name: person.name, ts: ts };
+  });
+}
+function savePresenceSnapshot(rows) {
+  const merged = presenceSnapshot();
+  rows.forEach(r => { if (r.ts && (!merged[r.name] || r.ts > merged[r.name])) merged[r.name] = r.ts; });
+  lsSet(LS_PRESENCE, merged);
+}
+async function openActivePanel() {
+  const w = $('activeWrap'); if (w) w.classList.remove('hidden');
+  const fresh = entriesCache && !entriesStale && !lastBridgeError && (Date.now() - entriesCacheAt < ENTRIES_TTL_MS);
+  presenceState = fresh ? 'ok' : 'loading';
+  renderActiveList(true); // طلاء فوري من المحفوظ — لا انتظار للشبكة
+  if (fresh) return;
+  try { await fetchAllEntries(true); } catch (e) {}
+  presenceState = lastBridgeError ? 'error' : 'ok';
+  renderActiveList(true);
+}
 function closeActivePanel() { const w = $('activeWrap'); if (w) w.classList.add('hidden'); }
 let lastActiveSig = '';
-function renderActiveList() {
+function renderActiveList(force) {
   const box = $('activeList'); if (!box) return;
-  // v2.8: الحضور من خريطة النشاط المُحدَّثة تزايدياً في طبقة البيانات —
-  // لا إعادة مسح لكل الإدخالات عند كل رسم، وتخطٍّ بالبصمة عند الثبات.
-  const last = Object.keys(lastActivity).length ? lastActivity : lastActivityMap(roomCacheEntries(DEFAULT_ROOMS[0]));
-  const names = new Set(Object.keys(last));
-  try { getAccounts().forEach(ac => { if (ac && ac.name) names.add(ac.name); }); } catch (e) {}
-  names.add('Yousef');
-  const rows = [...names].map(raw => {
-    const name = displayName(raw);
-    let ts = last[raw] || 0;
-    Object.keys(last).forEach(k => { if (displayName(k) === name && last[k] > ts) ts = last[k]; });
-    return { name, ts };
-  }).filter((r, i, arr) => arr.findIndex(x => x.name === r.name) === i).sort((x, y) => y.ts - x.ts);
+  const rows = presenceRows();
+  savePresenceSnapshot(rows);
   const activeCount = rows.filter(r => r.ts && Date.now() - r.ts <= ACTIVE_WINDOW_MS).length;
-  const sig = rows.map(r => r.name + ':' + r.ts).join(',');
-  if (sig === lastActiveSig) return;
+  // البصمة تشمل الحالة ودقيقة الوقت حتى لا يتجمد «نشط الآن» ولا تُحجب إعادة الطلاء
+  const sig = presenceState + '|' + Math.floor(Date.now() / 60000) + '|' + rows.map(r => r.name + ':' + r.ts).join(',');
+  if (!force && sig === lastActiveSig) return;
   lastActiveSig = sig;
   const badge = $('activeCount'); if (badge) badge.textContent = activeCount ? '(' + activeCount + ')' : '';
-  box.innerHTML = rows.length ? rows.map(r => { const on = r.ts && Date.now() - r.ts <= ACTIVE_WINDOW_MS; return '<div class="flex items-center gap-2 py-2" style="border-bottom:1px solid rgba(255,255,255,.06)"><span style="width:10px;height:10px;border-radius:50%;flex-shrink:0;background:' + (on ? '#34D399' : '#475569') + ';box-shadow:' + (on ? '0 0 8px #34D399' : 'none') + '"></span><span class="flex-1 text-sm font-bold">' + esc(r.name) + '</span><span class="text-[11px]" style="color:' + (on ? '#6EE7B7' : '#94A3B8') + '">' + (r.ts ? (on ? 'نشط الآن' : 'آخر ظهور ' + fmtAgo(r.ts)) : 'لا نشاط مسجل بعد') + '</span></div>'; }).join('') : '<div class="text-sm text-violet-200/70">لا بيانات بعد</div>';
+  const status = $('activeStatus');
+  if (status) {
+    status.textContent = presenceState === 'loading'
+      ? '⏳ جارٍ تحديث النشطين… (المعروض آخر بيانات محفوظة)'
+      : presenceState === 'error'
+        ? '⚠️ تعذّر التحديث الآن — المعروض آخر بيانات محفوظة، وستُعاد المحاولة عند فتح اللوحة'
+        : 'حُدّث الآن · نشط = نشاط خلال آخر ١٠ دقائق';
+  }
+  box.innerHTML = rows.map(r => {
+    const on = r.ts && Date.now() - r.ts <= ACTIVE_WINDOW_MS;
+    return '<div class="flex items-center gap-2 py-2" style="border-bottom:1px solid rgba(255,255,255,.06)">' +
+      '<span style="width:10px;height:10px;border-radius:50%;flex-shrink:0;background:' + (on ? '#34D399' : '#475569') + ';box-shadow:' + (on ? '0 0 8px #34D399' : 'none') + '"></span>' +
+      '<span class="flex-1 text-sm font-bold">' + esc(r.name) + '</span>' +
+      '<span class="text-[11px]" style="color:' + (on ? '#6EE7B7' : '#94A3B8') + '">' +
+        (r.ts ? (on ? 'نشط الآن' : 'آخر ظهور ' + fmtAgo(r.ts)) : 'لا نشاط مسجل بعد') + '</span></div>';
+  }).join('');
 }
 
 /* ---------- رسم الدردشة التزايدي (v2.8 — بنمط مركز القيادة) ----------

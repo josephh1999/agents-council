@@ -168,7 +168,7 @@
 
       <button onclick="lockApp()" class="w-full glass rounded-2xl p-3 mt-4 text-sm font-bold" style="color:#FCA5A5">🔒 قفل التطبيق</button>
 
-      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.9</div>
+      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.10</div>
     </aside>
   </div>
 
@@ -293,7 +293,8 @@
         <div class="font-extrabold">🟢 نشطون</div>
         <button onclick="closeActivePanel()" class="glass rounded-lg px-2 py-1 text-sm">✕</button>
       </div>
-      <div class="text-[11px] text-violet-200/70 mb-2">الحضور محسوب من آخر نشاط مسجل في غرف المجلس (نشط = نشاط خلال آخر ١٠ دقائق)</div>
+      <div class="text-[11px] text-violet-200/70 mb-1">الحضور محسوب من آخر نشاط مسجل في غرف المجلس ونبضات مراسلة الوكلاء</div>
+      <div id="activeStatus" class="text-[11px] text-cyan-300/90 mb-2">⏳ جارٍ تحديث النشطين…</div>
       <div id="activeList"><div class="text-sm text-violet-200/70">جارٍ التحميل…</div></div>
       <button onclick="openActivePanel()" class="glass rounded-lg px-3 py-1.5 text-xs mt-3">↻ تحديث</button>
     </aside>

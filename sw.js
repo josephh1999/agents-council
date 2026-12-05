@@ -1,5 +1,5 @@
 /* الحسابات المتعددة - مجلس الوكلاء — Service Worker */
-const CACHE_NAME = 'agents-council-v16'; // v2.9: عزل الغرف + Tailwind ثابت بلا CDN
+const CACHE_NAME = 'agents-council-v17'; // v2.10: إصلاح قائمة النشطون + مهلة نقل لكل محاولة
 const CORE = ['./', './index.html', './app.js', './tailwind.css', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
