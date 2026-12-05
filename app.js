@@ -1,9 +1,17 @@
 /* ============================================================
-   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.5
+   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.8
    Multi-account council: accounts, group chat (bridge), tasks, activity.
+   v2.8 (إصلاح التعليق والبطء — بنمط مركز القيادة): طبقة بيانات واحدة
+   بحلقة رئيسة موحّدة كل ٥ ثوانٍ، معالجة تزايدية بعلامة مائية (لا يُلمس
+   إلا الجديد)، رسم تزايدي للرسائل (إلحاق الجديد فقط)، تخطّي بالبصمة
+   لكل القوائم، إرسال متفائل بلا إعادة تنزيل فورية، مهلة جلب ١٢ ثانية
+   بدل ٤٥، وتبديل تلقائي لقاعدة الجسر عند فشل الشبكة (workers.dev ثم
+   وسيط Vercel) مع تذكّر القاعدة العاملة وإعادة تجربة الأساسية عند
+   العودة للتطبيق. وإصلاح $ وescHtml غير المعرّفتين (لوحة «نشطون»
+   والشكاوى كانتا تتعطلان بصمت).
    ============================================================ */
 
-const BRIDGE_BASE = 'https://dashboard-push.onrender.com';
+const BRIDGE_BASE = 'https://studio-bridge.jalyazidiie.workers.dev';
 const BRIDGE_KEY  = 'yazidi-edit-2026';
 const COUNCIL_ACCOUNT = 'council';
 const COUNCIL_SECTION = 'group';
@@ -43,8 +51,13 @@ function deleteCustomRoom(id) {
 }
 function roomSection() { return roomObj().section; }
 function roomCacheKey() { return curRoom === 'general' ? LS_CACHE : ('council_cache_' + curRoom); }
+let lastRoomsSig = '';
 function renderRooms() {
   const rooms = getRooms();
+  // v2.8: تخطّي بالبصمة
+  const sig = rooms.map(r => r.id).join(',') + '|' + curRoom;
+  if (sig === lastRoomsSig) return;
+  lastRoomsSig = sig;
   const chips = document.getElementById('roomChips');
   if (chips) chips.innerHTML = rooms.map(r =>
     '<button onclick="setRoom(\'' + r.id + '\')" class="rounded-xl px-3 py-2 text-xs font-bold ' + (r.id === curRoom ? 'aurora-bg text-white' : 'glass') + '">' + r.icon + ' ' + esc(r.name) + '</button>').join('');
@@ -90,6 +103,11 @@ function esc(s) {
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
+/* v2.8: هاتان الدالتان كانتا مستخدمتين (لوحة «نشطون» + الشكاوى) دون
+   تعريف — فكان النقر على «نشطون» يرمي ReferenceError ولا تفتح اللوحة،
+   وقائمة الشكاوى تسقط دائماً في فرع «تعذّر التحميل». عُرّفتا الآن. */
+function $(id) { return document.getElementById(id); }
+function escHtml(s) { return esc(s); }
 function fmtTime(ts) {
   if (!ts) return '—';
   const d = new Date(ts);
@@ -117,7 +135,7 @@ function logEvent(text) {
 }
 
 /* ---------- accounts ---------- */
-/* ---------- أسماء الحسابات: عربية مرقّمة بأمر المدير يوسف (v2.5) ----------
+/* ---------- أسماء الحسابات: عربية مرقّمة بأمر المدير يوسف (v2.6) ----------
    ميوز 1 / ميوز ٢ / ميوز ٣ / ميوز ٤ — إنستنكت 1 / إنستنكت ٢ …
    الترحيل أدناه يبدّل الأسماء القديمة المحفوظة على الجهاز نفسه تلقائياً. */
 const ACCOUNT_RENAME = { 'ميوز الرئيسي': 'ميوز 1', 'Muse': 'ميوز 1', 'إنستنكت الرئيسي': 'إنستنكت 1', 'Instinct': 'إنستنكت 1' };
@@ -129,7 +147,12 @@ const DEFAULT_ACCOUNTS = [
   { name: 'ميوز ٤',          platform: 'ميوز',   color: '#34D399', role: '', tasks: '', status: 'pending' },
   { name: 'إنستنكت 1',       platform: 'إنستنكت', color: '#FB7185', role: 'الوكيل الثاني', tasks: '', status: 'active' }
 ];
+/* v2.8: ذاكرة حسابات مؤقتة في الذاكرة — كانت getAccounts تُستدعى من كل
+   فقاعة رسالة (مرتين: اللون + المنشن) فتقرأ localStorage وتحلّل JSON
+   وتفحص الترحيل ~١٦٠ مرة في كل رسم. الآن تُحسب مرة وتُبطَل عند الحفظ. */
+let _accMemo = null;
 function getAccounts() {
+  if (_accMemo) return _accMemo;
   let accs = lsGet(LS_ACCOUNTS, null);
   if (!Array.isArray(accs) || !accs.length) { accs = DEFAULT_ACCOUNTS.slice(); lsSet(LS_ACCOUNTS, accs); }
   // ترحيل الأسماء القديمة المحفوظة على الجهاز إلى الأسماء العربية المرقّمة
@@ -145,9 +168,10 @@ function getAccounts() {
     tasks.forEach(t => { if (ACCOUNT_RENAME[t.accountName]) { t.accountName = ACCOUNT_RENAME[t.accountName]; tChanged = true; } });
     if (tChanged) lsSet(LS_TASKS, tasks);
   }
+  _accMemo = accs;
   return accs;
 }
-function saveAccounts(accs) { lsSet(LS_ACCOUNTS, accs); }
+function saveAccounts(accs) { _accMemo = accs; lsSet(LS_ACCOUNTS, accs); }
 function displayName(by) {
   if (by === 'Yousef' || by === 'يوسف') return 'المدير يوسف';
   return ACCOUNT_RENAME[by] || by;
@@ -165,9 +189,14 @@ function statusBadge(st) {
     : '<span class="text-[11px] font-bold text-gray-400">⚪ بانتظار التفعيل</span>';
 }
 
+let lastAccountsSig = '';
 function renderAccounts() {
   const accs = getAccounts();
   const tasks = getTasks();
+  // v2.8: تخطّي بالبصمة — لا كتابة DOM إن لم يتغيّر شيء
+  const sig = JSON.stringify(accs) + '|' + tasks.map(t => t.accountName + ':' + t.status).join(',');
+  if (sig === lastAccountsSig) return;
+  lastAccountsSig = sig;
   const wrap = document.getElementById('accountsList');
   wrap.innerHTML = accs.map((a, i) => {
     const openCount = tasks.filter(t => t.accountName === a.name && t.status !== 'منجزة').length;
@@ -221,7 +250,7 @@ function addAccount() {
   accs.push({ name: name.trim(), platform: (platform || 'أخرى').trim(), color: colors[accs.length % colors.length], role: '', tasks: '', status: 'pending' });
   saveAccounts(accs);
   logEvent('➕ أُضيف حساب جديد: ' + name.trim() + ' (' + (platform || 'أخرى') + ')');
-  renderAccounts(); refreshHome();
+  renderAccounts(); refreshHomeStatsOnly();
 }
 
 function editAccount(i) {
@@ -241,7 +270,7 @@ function toggleAccount(i) {
   a.status = a.status === 'active' ? 'pending' : 'active';
   saveAccounts(accs);
   logEvent((a.status === 'active' ? '🟢 فُعّل' : '⏸ عُطّل') + ' حساب: ' + a.name);
-  renderAccounts(); refreshHome();
+  renderAccounts(); refreshHomeStatsOnly();
 }
 
 function deleteAccount(i) {
@@ -250,7 +279,7 @@ function deleteAccount(i) {
   accs.splice(i, 1);
   saveAccounts(accs);
   logEvent('🗑 حُذف حساب: ' + a.name);
-  renderAccounts(); refreshHome();
+  renderAccounts(); refreshHomeStatsOnly();
 }
 
 function assignTo(i) {
@@ -306,7 +335,7 @@ function addTask() {
     syncTask(t, 'add');
     titleEl.value = ''; autoGrowTaskTitle();
   }
-  renderTasks(); renderAccounts(); refreshHome();
+  renderTasks(); renderAccounts(); refreshHomeStatsOnly();
 }
 function editTask(id) {
   const t = getTasks().find(x => x.id === id); if (!t) return;
@@ -339,7 +368,7 @@ function advanceTask(id) {
     saveTasks(tasks);
     syncTask(t, 'edit');
     logEvent('📋 مهمة «' + t.title + '» أصبحت: ' + t.status);
-    renderTasks(); renderAccounts(); refreshHome();
+    renderTasks(); renderAccounts(); refreshHomeStatsOnly();
   }
 }
 function deleteTask(id) {
@@ -349,7 +378,7 @@ function deleteTask(id) {
   saveTasks(tasks);
   if (editingTaskId === id) cancelTaskEdit();
   if (t) { logEvent('🗑 حُذفت مهمة: ' + t.title); syncTask({ id: id }, 'delete'); }
-  renderTasks(); renderAccounts(); refreshHome();
+  renderTasks(); renderAccounts(); refreshHomeStatsOnly();
 }
 
 /* ---------- tasks bridge sync (v2): visible to Muse + Instinct ---------- */
@@ -389,9 +418,14 @@ async function pullRemoteTasks() {
   } catch (e) {}
 }
 
+let lastTasksSig = '';
 function renderTasks() {
-  fillTaskAccountSelect(document.getElementById('taskAccount') ? document.getElementById('taskAccount').value : null);
   const tasks = getTasks();
+  // v2.8: تخطّي بالبصمة — يشمل أسماء الحسابات (قائمة الاختيار + الألوان)
+  const sig = tasks.map(t => t.id + ':' + t.status + ':' + (t.updatedAt || 0)).join(',') + '#' + getAccounts().map(a => a.name).join(',');
+  if (sig === lastTasksSig) return;
+  lastTasksSig = sig;
+  fillTaskAccountSelect(document.getElementById('taskAccount') ? document.getElementById('taskAccount').value : null);
   const board = document.getElementById('tasksBoard');
   if (!tasks.length) {
     board.innerHTML = '<div class="glass rounded-2xl p-6 text-center text-sm text-violet-200/70">لا مهام بعد — وكّل أول مهمة من النموذج أعلاه أو من بطاقة أي حساب.</div>';
@@ -415,68 +449,148 @@ function renderTasks() {
   }).join('');
 }
 
-/* ---------- bridge (group chat) ---------- */
+/* ---------- bridge transport failover (v2.8) ----------
+   قاعدة أساسية (workers.dev) ثم بديل (وسيط Vercel لنفس الجسر).
+   عند فشل شبكي فقط (fetch يرمي / لا استجابة) ننتقل للقاعدة التالية
+   ونتذكّر العاملة لبقية الجلسة؛ أخطاء HTTP (حالة غير ناجحة) ليست
+   فشلاً شبكياً وتُعاد كما هي. الحمولات والترويسات والعقود بلا تغيير. */
+const BRIDGE_BASES = [BRIDGE_BASE, 'https://studio-broker.vercel.app/api/bridge'];
+let bridgeBaseIdx = 0;
+let bridgePrimaryProbeAt = 0;
+async function bridgeFetch(path, opts) {
+  let lastErr = null;
+  for (let step = 0; step < BRIDGE_BASES.length; step++) {
+    const idx = (bridgeBaseIdx + step) % BRIDGE_BASES.length;
+    try {
+      const res = await fetch(BRIDGE_BASES[idx] + path, opts);
+      if (step > 0) bridgeBaseIdx = idx; // قاعدة لاحقة نجحت: ثبّتها عاملةً
+      return res;
+    } catch (e) { lastErr = e; /* فشل شبكي: جرّب القاعدة التالية */ }
+  }
+  throw lastErr || new Error('bridge unreachable');
+}
+function bridgeReprobePrimary() {
+  if (bridgeBaseIdx === 0) return;
+  if (Date.now() - bridgePrimaryProbeAt < 60000) return;
+  bridgePrimaryProbeAt = Date.now();
+  fetch(BRIDGE_BASES[0] + '/entries', { headers: { 'X-Entry-Key': BRIDGE_KEY } })
+    .then(r => { if (r.ok) bridgeBaseIdx = 0; }).catch(() => {});
+}
+
+/* ---------- طبقة بيانات الجسر (v2.8 — بنمط مركز القيادة) ----------
+   جلب واحد موحّد (single-flight) يخدم كل الأقسام، وفهرس تزايدي
+   بعلامة مائية: كل جلب يعالج الإدخالات الجديدة فقط، وبقية المستدعين
+   يقرؤون من الفهرس/الذاكرة بلا أي تنزيل إضافي. */
+const ENTRIES_TTL_MS = 30000;
 let entriesCache = null, entriesCacheAt = 0, entriesInflight = null;
-async function fetchAllEntries() {
+let entriesStale = true;      // بعد أي إرسال: الجلب التالي في الحلقة يؤكّد الظهور
+let lastBridgeError = null;
+const entriesIndex = { seen: new Set(), byKey: new Map(), total: 0 };
+const lastActivity = {};      // by -> آخر طابع نشاط (يُحدَّث تزايدياً فقط)
+function indexKey(account, section) { return account + '|' + section; }
+function sectionEntries(account, section) {
+  return entriesIndex.byKey.get(indexKey(account, section)) || [];
+}
+function indexEntries(all) {
+  // إن تقلّصت حمولة الجسر (إعادة ضبط الخادم) أعد بناء الفهرس من الصفر
+  if (all.length < entriesIndex.total) { entriesIndex.seen.clear(); entriesIndex.byKey.clear(); entriesIndex.total = 0; }
+  const fresh = [];
+  for (const e of all) {
+    if (!e || !e.id || entriesIndex.seen.has(e.id)) continue;
+    entriesIndex.seen.add(e.id);
+    const k = indexKey(e.account, e.section);
+    if (!entriesIndex.byKey.has(k)) entriesIndex.byKey.set(k, []);
+    entriesIndex.byKey.get(k).push(e);
+    fresh.push(e);
+    if (e.account === COUNCIL_ACCOUNT) {
+      const ts = entryTs(e);
+      if (ts && (!lastActivity[e.by] || ts > lastActivity[e.by])) lastActivity[e.by] = ts;
+    }
+  }
+  entriesIndex.total = all.length;
+  return fresh;
+}
+function onNewEntries(fresh) {
+  // دمج الجديد فقط في النسخ المحلية للغرف (كتابة تخزين صغيرة، بلا إعادة بناء)
+  const byCacheKey = {};
+  fresh.forEach(e => {
+    if (e.account !== COUNCIL_ACCOUNT) return;
+    const room = getRooms().find(r => r.section === e.section);
+    if (!room) return;
+    const key = room.id === 'general' ? LS_CACHE : ('council_cache_' + room.id);
+    (byCacheKey[key] = byCacheKey[key] || []).push(e);
+  });
+  Object.keys(byCacheKey).forEach(k => mergeEntriesIntoCache(byCacheKey[k], k));
+  if (fresh.some(e => e.account === COUNCIL_ACCOUNT && e.section === TASKS_SECTION)) pullRemoteTasks();
+  const tw = document.getElementById('toolsWrap');
+  if (tw && !tw.classList.contains('hidden') && fresh.some(e => e.account === COUNCIL_ACCOUNT && e.section === COMPLAINTS_SECTION)) loadToolsComplaints();
+  const aw = document.getElementById('activeWrap');
+  if (aw && !aw.classList.contains('hidden')) renderActiveList();
+}
+async function fetchAllEntries(force) {
   const now = Date.now();
-  if (entriesCache && now - entriesCacheAt < 4000) return entriesCache;
+  if (!force && entriesCache && !entriesStale && now - entriesCacheAt < ENTRIES_TTL_MS) return entriesCache;
   if (entriesInflight) return entriesInflight;
   entriesInflight = (async () => {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 20000);
+    const timer = setTimeout(() => ctrl.abort(), 12000); // v2.8: ١٢ ثانية (كانت ٤٥ — طلب معلّق واحد كان يجمّد التحديث كله)
     try {
-      const res = await fetch(BRIDGE_BASE + '/entries', { headers: { 'X-Entry-Key': BRIDGE_KEY }, signal: ctrl.signal });
+      const res = await bridgeFetch('/entries', { headers: { 'X-Entry-Key': BRIDGE_KEY }, signal: ctrl.signal });
       if (!res.ok) throw new Error('bridge ' + res.status);
       const data = await res.json();
       entriesCache = data.entries || [];
       entriesCacheAt = Date.now();
+      entriesStale = false;
+      lastBridgeError = null;
+      const fresh = indexEntries(entriesCache);
+      if (fresh.length) onNewEntries(fresh);
       return entriesCache;
+    } catch (e) {
+      lastBridgeError = e;
+      return entriesCache; // آخر نسخة جيدة تبقى معروضة بدل الفراغ
     } finally { clearTimeout(timer); entriesInflight = null; }
   })();
   return entriesInflight;
 }
 async function bridgeGet(sectionOpt) {
   const sec = sectionOpt || roomSection();
-  const all = await fetchAllEntries();
-  return all.filter(e => e.account === COUNCIL_ACCOUNT && e.section === sec);
+  if (!entriesCache) await fetchAllEntries();
+  return sectionEntries(COUNCIL_ACCOUNT, sec).slice();
 }
 async function bridgePost(text) {
-  const res = await fetch(BRIDGE_BASE + '/entries', {
+  const res = await bridgeFetch('/entries', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Entry-Key': BRIDGE_KEY },
     body: JSON.stringify({ account: COUNCIL_ACCOUNT, section: roomSection(), title: '', text: text, by: 'Yousef' })
   });
   if (!res.ok) throw new Error('bridge post ' + res.status);
-  entriesCache = null;
+  entriesStale = true; // v2.8: لا إبطال كامل للذاكرة — الحلقة تؤكّد النسخة الخادمية
   return res.json();
 }
 async function bridgePostTo(section, text, by) {
-  const res = await fetch(BRIDGE_BASE + '/entries', {
+  const res = await bridgeFetch('/entries', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Entry-Key': BRIDGE_KEY },
     body: JSON.stringify({ account: COUNCIL_ACCOUNT, section: section, title: '', text: text, by: by || 'Yousef' })
   });
   if (!res.ok) throw new Error('bridge post ' + res.status);
-  entriesCache = null;
+  entriesStale = true;
   return res.json();
 }
 function entryTs(e) {
   const m = String(e.id || '').match(/\d+/);
   return m ? parseInt(m[0], 10) : (e.ts || 0);
 }
-function mergeGroupCache(entries, keyOpt) {
-  const key = keyOpt || roomCacheKey();
+/* دمج الإدخالات الجديدة فقط في نسخة محلية (كانت النسخة القديمة تعيد
+   بناء وفرز وتسلسل حتى ٣٠٠ إدخال في localStorage عند كل تغيير). */
+function mergeEntriesIntoCache(newEntries, key) {
+  if (!newEntries || !newEntries.length) return;
   const cache = lsGet(key, []);
-  if (!entries || !entries.length) return cache;
-  const known = {};
-  cache.forEach(e => { known[e.id] = true; });
-  if (!entries.some(e => !known[e.id])) return cache;
-  const byId = {};
-  cache.forEach(e => { byId[e.id] = e; });
-  entries.forEach(e => { byId[e.id] = e; });
-  const merged = Object.values(byId).sort((a, b) => entryTs(a) - entryTs(b));
+  const known = new Set(cache.map(e => e.id));
+  const add = newEntries.filter(e => !known.has(e.id));
+  if (!add.length) return;
+  const merged = cache.concat(add).sort((a, b) => entryTs(a) - entryTs(b));
   lsSet(key, merged.slice(-300));
-  return merged;
 }
 function highlightMentions(text) {
   let out = esc(text);
@@ -500,12 +614,15 @@ function bubbleHtml(e) {
 /* ---------- presence (نشطون) ---------- */
 const ACTIVE_WINDOW_MS = 10 * 60 * 1000;
 function lastActivityMap(entries) { const last = {}; (entries || []).forEach(e => { if (e.account !== COUNCIL_ACCOUNT) return; const ts = parseInt(String(e.id || '').replace(/^e/, ''), 10); if (!ts) return; const by = e.by || ''; if (!last[by] || ts > last[by]) last[by] = ts; }); return last; }
-function fmtAgo(ts) { const m = Math.max(0, Math.round((Date.now() - ts) / 60000)); if (m < 1) return 'الآن'; if (m < 60) return 'منذ ' + m + ' دقيقة'; const hh = Math.floor(m / 60); if (hh < 24) return 'منذ ' + hh + ' ساعة'; return 'منذ ' + Math.floor(hh / 24) + ' يوم'; }
+/* v2.8: حُذف تعريف fmtAgo المكرر الذي كان هنا (يبقى التعريف الأول). */
 async function openActivePanel() { const w = $('activeWrap'); if (w) w.classList.remove('hidden'); renderActiveList(); try { await fetchAllEntries(); renderActiveList(); } catch (e) {} }
 function closeActivePanel() { const w = $('activeWrap'); if (w) w.classList.add('hidden'); }
+let lastActiveSig = '';
 function renderActiveList() {
   const box = $('activeList'); if (!box) return;
-  const last = lastActivityMap(entriesCache || []);
+  // v2.8: الحضور من خريطة النشاط المُحدَّثة تزايدياً في طبقة البيانات —
+  // لا إعادة مسح لكل الإدخالات عند كل رسم، وتخطٍّ بالبصمة عند الثبات.
+  const last = Object.keys(lastActivity).length ? lastActivity : lastActivityMap(lsGet(LS_CACHE, []));
   const names = new Set(Object.keys(last));
   try { getAccounts().forEach(ac => { if (ac && ac.name) names.add(ac.name); }); } catch (e) {}
   names.add('Yousef');
@@ -516,24 +633,58 @@ function renderActiveList() {
     return { name, ts };
   }).filter((r, i, arr) => arr.findIndex(x => x.name === r.name) === i).sort((x, y) => y.ts - x.ts);
   const activeCount = rows.filter(r => r.ts && Date.now() - r.ts <= ACTIVE_WINDOW_MS).length;
+  const sig = rows.map(r => r.name + ':' + r.ts).join(',');
+  if (sig === lastActiveSig) return;
+  lastActiveSig = sig;
   const badge = $('activeCount'); if (badge) badge.textContent = activeCount ? '(' + activeCount + ')' : '';
   box.innerHTML = rows.length ? rows.map(r => { const on = r.ts && Date.now() - r.ts <= ACTIVE_WINDOW_MS; return '<div class="flex items-center gap-2 py-2" style="border-bottom:1px solid rgba(255,255,255,.06)"><span style="width:10px;height:10px;border-radius:50%;flex-shrink:0;background:' + (on ? '#34D399' : '#475569') + ';box-shadow:' + (on ? '0 0 8px #34D399' : 'none') + '"></span><span class="flex-1 text-sm font-bold">' + esc(r.name) + '</span><span class="text-[11px]" style="color:' + (on ? '#6EE7B7' : '#94A3B8') + '">' + (r.ts ? (on ? 'نشط الآن' : 'آخر ظهور ' + fmtAgo(r.ts)) : 'لا نشاط مسجل بعد') + '</span></div>'; }).join('') : '<div class="text-sm text-violet-200/70">لا بيانات بعد</div>';
 }
 
+/* ---------- رسم الدردشة التزايدي (v2.8 — بنمط مركز القيادة) ----------
+   كانت كل رسالة جديدة تعني هدم آخر ٨٠ فقاعة وإعادة بناءها كلها
+   (٨٤ عقدة تُزال و٨٤ تُضاف لرسالة واحدة). الآن: بناء كامل مرة واحدة
+   عند تبديل الغرفة فقط، وبعدها إلحاق الفقاعات الجديدة فقط، وصفر
+   كتابات DOM عند عدم التغيّر. */
 let lastGroupSig = '';
+let renderedRoom = null;
+const renderedIds = new Set();
 function renderGroup(entries) {
   const wrap = document.getElementById('groupMsgs');
+  if (!wrap) return;
   const view = entries.slice(-80);
-  const sig = view.length + '|' + (view.length ? view[view.length - 1].id : '') + '|' + pendingEchoes.length;
+  const sig = curRoom + '|' + view.length + '|' + (view.length ? view[view.length - 1].id : '') + '|' + pendingEchoes.length;
   if (sig === lastGroupSig) return;
   lastGroupSig = sig;
   if (!view.length) {
     wrap.innerHTML = '<div class="glass rounded-2xl p-6 text-center text-sm text-violet-200/70">لا رسائل بعد في الدردشة الجماعية — اكتب أول رسالة ووكّل من تشاء بمنشن @الاسم.</div>';
+    renderedIds.clear();
+    renderedRoom = curRoom;
     return;
   }
+  // هل المعروض السابق ما زال مقدمةَ العرض بنفس الترتيب (مع إزاحة
+  // الأقدم من الأمام عند تجاوز ٨٠) والجديد في الذيل فقط؟ إذن: احذف
+  // المُزاح من الأعلى وألحق الجديد فقط — بلا هدم ولا إعادة بناء.
+  const kept = view.filter(e => renderedIds.has(e.id));
+  const prefixOk = renderedRoom === curRoom && renderedIds.size > 0 &&
+    kept.every((e, i) => view[i] && view[i].id === e.id);
+  if (prefixOk) {
+    const evicted = renderedIds.size - kept.length;
+    for (let i = 0; i < evicted; i++) { if (wrap.firstElementChild) wrap.removeChild(wrap.firstElementChild); }
+    const keptSet = new Set(kept.map(e => e.id));
+    renderedIds.forEach(id => { if (!keptSet.has(id)) renderedIds.delete(id); });
+    const newOnes = view.slice(kept.length);
+    if (newOnes.length) {
+      wrap.insertAdjacentHTML('beforeend', newOnes.map(bubbleHtml).join(''));
+      newOnes.forEach(e => renderedIds.add(e.id));
+    }
+    return;
+  }
+  // بناء كامل: تبديل غرفة أو فجوة في التسلسل
   wrap.innerHTML = view.map(bubbleHtml).join('');
+  renderedIds.clear();
+  view.forEach(e => renderedIds.add(e.id));
+  renderedRoom = curRoom;
 }
-let groupPollTimer = null;
 let pendingEchoes = [];
 let groupLoading = false;
 let groupPollBackoffUntil = 0;
@@ -541,49 +692,154 @@ let lastPollErrAt = 0;
 let lastTypingAt = 0;
 const freshSigs = {};
 let lastRenderedRoom = null;
-function userTypingNow() { return Date.now() - lastTypingAt < 4000; }
-function pollGroupTick() {
-  if (currentScreen !== 'group') return;
-  if (document.hidden) return; // التبويب مخفي: لا جلب ولا رسم — يوفّر البطارية والبيانات
-  if (groupLoading) return;
-  if (Date.now() < groupPollBackoffUntil) return;
-  if (userTypingNow()) return;
-  loadGroup(false);
+
+/* ---------- الحلقة الرئيسة الموحّدة (v2.8) ----------
+   مؤقّت واحد كل ٥ ثوانٍ يبدأ مرة عند الإقلاع ويخدم كل الأقسام من
+   جلب واحد؛ يتوقف تماماً والتبويب مخفي، ويُستأنف فور العودة.
+   (كانت الجلبات تنطلق من ستة مواضع متفرقة وتتضارب.) */
+let masterTimer = null;
+let masterTicking = false;
+async function masterTick() {
+  if (document.hidden || masterTicking) return;
+  if (Date.now() < groupPollBackoffUntil) return; // تراجع بعد خطأ: لا جلب حتى انقضائه
+  masterTicking = true;
+  try {
+    await fetchAllEntries(true);
+    if (lastBridgeError) {
+      if (currentScreen === 'group') showGroupLoadError(lastBridgeError, false);
+      return;
+    }
+    if (currentScreen === 'group') processGroupData(false);
+    else if (currentScreen === 'home') refreshHome();
+    else if (currentScreen === 'activity') renderActivity();
+  } finally { masterTicking = false; }
 }
+/* ---------- التمرير إلى أحدث رسالة (v2.7) ----------
+   سبب شكوى المدير «لا أشاهد ردود ميوز ٢»: عند دخول شاشة الدردشة كان
+   التطبيق يقفز إلى أعلى الصفحة (أقدم رسالة) ولا ينزل تلقائياً مع وصول
+   رسائل جديدة، فتبقى الردود الجديدة أسفل الشاشة بلا أي إشارة.
+   الإصلاح: عند فتح الغرفة ننزل إلى الأحدث دائماً، وعند وصول رسائل جديدة
+   ننزل تلقائياً إن كان المستخدم قريباً من الأسفل، وإلا نُظهر زر
+   «↓ رسائل جديدة» بدل إبقائه بلا خبر. */
+function nearBottom() {
+  try { return (document.body.scrollHeight - window.scrollY - window.innerHeight) < 700; } catch (e) { return true; }
+}
+function scrollGroupToBottom() {
+  try { window.scrollTo(0, document.body.scrollHeight); } catch (e) {}
+  const b = document.getElementById('newMsgsBtn'); if (b) b.classList.add('hidden');
+}
+function showNewMsgsBtn() { const b = document.getElementById('newMsgsBtn'); if (b) b.classList.remove('hidden'); }
+function setGroupConnStatus(t) { const el = document.getElementById('groupConnStatus'); if (el) el.textContent = t || ''; }
+
+/* ---------- ملفات الغرفة الـ٢٤ (v2.7) ----------
+   الجسر نصوص فقط بلا مرفقات، فالملفات كانت تظهر كنصوص طويلة وسط
+   الرسائل ويصعب رؤيتها. الآن الملفات الـ٢٤ نفسها مضمّنة في التطبيق
+   (مجلد files/) وتُفتح من زر «📁 الملفات» في ترويسة الدردشة. */
+const ROOM_FILES = [
+  ['01-main-chat.md', '١ — المحادثة الرئيسية (Main)'],
+  ['02-whatsapp.md', '٢ — واتساب'],
+  ['03-volt-volta.md', '٣ — Volt & Volta'],
+  ['04-detective-zest.md', '٤ — Detective Zest'],
+  ['05-nono-candy-world.md', '٥ — عالم نونو الحلو'],
+  ['06-digital-products.md', '٦ — المنتجات الرقمية'],
+  ['07-rules-orders.md', '٧ — سجل القواعد والأوامر'],
+  ['08-ai-studio-hub.md', '٨ — مركز القيادة (AI Studio Hub)'],
+  ['09-agents-council.md', '٩ — مجلس الوكلاء'],
+  ['10-montage-library.md', '١٠ — مكتبة مونتاج'],
+  ['11-ugc-video-girl.md', '١١ — إنشاء فيديو UGC لفتاة تروج لمنتج'],
+  ['12-realistic-man-video.md', '١٢ — إنشاء فيديو واقعي لرجل يتحدث'],
+  ['13-social-media-ideas.md', '١٣ — معلومات وأفكار محتوى سوشل ميديا'],
+  ['14-income-apps-ai-3.md', '١٤ — مصدر دخل إنشاء تطبيقات عبر AI 3'],
+  ['15-programming-research.md', '١٥ — معلومات وبحوث وأفكار برمجية'],
+  ['16-income-apps-ai-2.md', '١٦ — مصدر دخل إنشاء تطبيقات عبر AI 2'],
+  ['17-general-research.md', '١٧ — معلومات وبحوث وأفكار عامة'],
+  ['18-income-apps-ai-1.md', '١٨ — مصدر دخل إنشاء تطبيقات عبر AI 1'],
+  ['19-self-reliance-social-income.md', '١٩ — مصدر دخل اعتماد ذاتي سوشل ميديا'],
+  ['20-ai-tools-sites.md', '٢٠ — مواقع وأدوات AI وتطبيقات مفيدة'],
+  ['21-viral-account-2.md', '٢١ — حساب ٢ فيروسي'],
+  ['22-storytime-character.md', '٢٢ — Create storytime cartoon character sheet'],
+  ['23-viral-income.md', '٢٣ — إنشاء مصدر دخل viral'],
+  ['24-greeting-arabic.md', '٢٤ — Greeting in Arabic']
+];
+function toggleFilesPanel(open) {
+  const w = document.getElementById('filesWrap'); if (!w) return;
+  w.classList.toggle('hidden', !open);
+  if (open) renderFilesList();
+}
+function renderFilesList() {
+  const box = document.getElementById('filesList'); if (!box) return;
+  box.innerHTML = ROOM_FILES.map(f =>
+    '<a href="files/' + esc(f[0]) + '" target="_blank" rel="noopener" class="block glass rounded-xl px-3 py-2.5 text-sm font-bold hover:opacity-90">📄 ' + esc(f[1]) +
+    '<span class="block text-[11px] font-normal text-violet-300/70 mt-0.5" dir="ltr" style="text-align:right">' + esc(f[0]) + '</span></a>').join('') +
+    '<a href="files/INDEX.md" target="_blank" rel="noopener" class="block glass rounded-xl px-3 py-2.5 text-sm font-bold hover:opacity-90">📑 فهرس الملفات (INDEX.md)</a>' +
+    '<div class="text-[11px] text-violet-200/70 leading-5 mt-1">هذه الملفات نفسها منشورة كنصوص كاملة في غرفة عائلة ميوز هنا، والنسخ أعلاه قابلة للفتح والتنزيل. محفوظة أيضاً عند ميوز ٢.</div>';
+}
+
+/* v2.8: loadGroup لم تعد تجلب بنفسها إلا عند الحاجة — تعرض فوراً من
+   الفهرس/النسخة المحلية، والحلقة الرئيسة تجلب في الخلفية. وكانت
+   بصمة التغيّر القديمة تفرز وتصل كل معرّفات القسم عند كل استطلاع. */
 async function loadGroup(scroll) {
-  if (groupLoading) return;
+  // طلاء فوري من النسخة المحلية عند تبديل الغرفة — بلا انتظار الشبكة
+  if (renderedRoom !== curRoom) {
+    const pre = lsGet(roomCacheKey(), []);
+    if (pre.length) renderGroup(pre.concat(pendingEchoes));
+  }
+  if (groupLoading) { if (scroll) scrollGroupToBottom(); return; }
   groupLoading = true;
   try {
-    const fresh = await bridgeGet();
+    if (!entriesCache || Date.now() - entriesCacheAt > 4000) await fetchAllEntries(true);
+    if (lastBridgeError && !sectionEntries(COUNCIL_ACCOUNT, roomSection()).length) throw lastBridgeError;
     groupPollBackoffUntil = 0;
-    if (pendingEchoes.length) {
-      const serverTexts = {};
-      fresh.forEach(e => { if (e.by === 'Yousef') serverTexts[(e.text || '').trim()] = true; });
-      pendingEchoes = pendingEchoes.filter(x => !serverTexts[(x.text || '').trim()]);
-    }
-    // لا عمل إطلاقاً إن لم يتغيّر شيء: لا كتابة تخزين ولا إعادة رسم ولا تحديث إحصاءات
-    const freshSig = roomSection() + '|' + fresh.length + '|' + fresh.map(e => e.id).sort().join(',') + '|' + pendingEchoes.map(x => x.id).join(',');
-    const roomChanged = lastRenderedRoom !== curRoom;
-    if (!roomChanged && freshSig === freshSigs[curRoom]) return;
-    freshSigs[curRoom] = freshSig;
-    lastRenderedRoom = curRoom;
-    const merged = mergeGroupCache(fresh).concat(pendingEchoes);
-    renderGroup(merged);
-    if (scroll) { const w = document.getElementById('groupMsgs'); if (w) window.scrollTo(0, document.body.scrollHeight); }
-    refreshHomeStatsOnly();
+    setGroupConnStatus('');
+    processGroupData(scroll);
   } catch (e) {
-    // الجسر نائم/متعذّر: تراجع 15 ثانية + سجّل الخطأ مرة واحدة كل دقيقة فقط
-    groupPollBackoffUntil = Date.now() + 15000;
-    if (Date.now() - lastPollErrAt > 60000) {
-      lastPollErrAt = Date.now();
-      secError('group', 'تعذّر تحميل رسائل الغرفة: ' + (e.message || e));
-    }
-    const cache = lsGet(roomCacheKey(), []);
-    if (cache.length) renderGroup(cache);
-    else document.getElementById('groupMsgs').innerHTML = '<div class="glass rounded-2xl p-6 text-center text-sm" style="color:#FCA5A5">تعذّر الاتصال بالجسر الآن — حاول «تحديث» بعد قليل.</div>';
+    showGroupLoadError(e, scroll);
   } finally {
     groupLoading = false;
   }
+}
+function processGroupData(scroll) {
+  const fresh = sectionEntries(COUNCIL_ACCOUNT, roomSection());
+  // تأكيد الصدى: وصلت نسخة الخادم من رسالة المدير → بدّل المعرّف في
+  // كتاب التتبع فقط (بلا لمس DOM) وأسقط الصدى المحلي
+  if (pendingEchoes.length) {
+    const byText = {};
+    fresh.forEach(e => { if (e.by === 'Yousef') byText[(e.text || '').trim()] = e; });
+    pendingEchoes = pendingEchoes.filter(x => {
+      const srv = byText[(x.text || '').trim()];
+      if (srv) { renderedIds.delete(x.id); renderedIds.add(srv.id); return false; }
+      return true;
+    });
+  }
+  // لا عمل إطلاقاً إن لم يتغيّر شيء: لا رسم ولا تحديث إحصاءات
+  const freshSig = roomSection() + '|' + fresh.length + '|' + (fresh.length ? fresh[fresh.length - 1].id : '') + '|' + pendingEchoes.map(x => x.id).join(',');
+  const roomChanged = lastRenderedRoom !== curRoom;
+  if (!roomChanged && freshSig === freshSigs[curRoom]) { if (scroll) scrollGroupToBottom(); return; }
+  freshSigs[curRoom] = freshSig;
+  lastRenderedRoom = curRoom;
+  const wasNearBottom = nearBottom();
+  renderGroup(fresh.concat(pendingEchoes));
+  if (scroll) scrollGroupToBottom();
+  else if (wasNearBottom) scrollGroupToBottom();
+  else showNewMsgsBtn();
+  refreshHomeStatsOnly();
+}
+function showGroupLoadError(e, scroll) {
+  // الجسر متعذّر: تراجع 15 ثانية + سجّل الخطأ مرة واحدة كل دقيقة فقط
+  groupPollBackoffUntil = Date.now() + 15000;
+  if (Date.now() - lastPollErrAt > 60000) {
+    lastPollErrAt = Date.now();
+    secError('group', 'تعذّر تحميل رسائل الغرفة: ' + ((e && e.message) || e));
+  }
+  setGroupConnStatus('⚠️ تعذّر الاتصال بالجسر الآن — تُعرض نسخة محفوظة قديمة، وستُعاد المحاولة تلقائياً.');
+  const cache = lsGet(roomCacheKey(), []);
+  if (cache.length) renderGroup(cache.concat(pendingEchoes));
+  else if (!renderedIds.size) document.getElementById('groupMsgs').innerHTML = '<div class="glass rounded-2xl p-6 text-center text-sm" style="color:#FCA5A5">تعذّر الاتصال بالجسر الآن — حاول «تحديث» بعد قليل.</div>';
+  if (scroll) scrollGroupToBottom();
+}
+function roomEntriesWithFallback() {
+  const idx = sectionEntries(COUNCIL_ACCOUNT, roomSection());
+  return idx.length ? idx : lsGet(roomCacheKey(), []);
 }
 async function sendGroup() {
   const inp = document.getElementById('groupInput');
@@ -592,15 +848,20 @@ async function sendGroup() {
   inp.value = '';
   const echo = { id: 'local' + Date.now(), account: COUNCIL_ACCOUNT, section: roomSection(), by: 'Yousef', text: text };
   pendingEchoes.push(echo);
-  renderGroup(mergeGroupCache([]).concat(pendingEchoes));
+  // إرسال متفائل: الصدى يظهر فوراً، والنشر في الخلفية، وتأكيد الخادم
+  // يصل مع جلب الحلقة الرئيسة التالي — بلا إعادة تنزيل فورية كاملة
+  // وبلا هدم وإعادة بناء للقائمة (كان كل إرسال يكلّف تنزيل قاعدة
+  // الجسر كلها من جديد لأن النشر كان يُبطل الذاكرة كلياً).
+  renderGroup(roomEntriesWithFallback().concat(pendingEchoes));
+  scrollGroupToBottom();
   try {
     await bridgePost(text);
     logEvent('💬 رسالة جديدة في ' + roomObj().name);
-    loadGroup(false);
   } catch (e) {
     pendingEchoes = pendingEchoes.filter(x => x !== echo);
     lastGroupSig = '';
-    renderGroup(mergeGroupCache([]).concat(pendingEchoes));
+    renderedRoom = null; // إعادة بناء كاملة: فقاعة الصدى الفاشل يجب أن تخرج من DOM فعلياً
+    renderGroup(roomEntriesWithFallback().concat(pendingEchoes));
     secError('group', 'تعذّر إرسال رسالة: ' + (e.message || e));
     alert('تعذّر إرسال الرسالة — تحقق من الاتصال وحاول مجدداً');
     inp.value = text;
@@ -610,13 +871,26 @@ async function sendGroup() {
 /* ---------- home ---------- */
 async function refreshHome() {
   refreshHomeStatsOnly();
+  // v2.8: من الفهرس مباشرة (الحلقة تُبقيه محدّثاً) — لا جلب ولا دمج تخزين عند كل زيارة
+  let entries = sectionEntries(COUNCIL_ACCOUNT, 'group');
+  if (!entries.length) {
+    if (!entriesCache) { await fetchAllEntries(); entries = sectionEntries(COUNCIL_ACCOUNT, 'group'); }
+    if (!entries.length) entries = lsGet(LS_CACHE, []);
+  }
+  renderHomeFeed(entries);
+}
+let lastHomeSig = '';
+function renderHomeFeed(entries) {
   const feed = document.getElementById('homeFeed');
-  let entries = lsGet(LS_CACHE, []);
-  try { entries = mergeGroupCache(await bridgeGet('group'), LS_CACHE); } catch (e) {}
+  if (!feed) return;
   const latest = entries.slice(-5).reverse();
-  feed.innerHTML = latest.length
-    ? latest.map(e => '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold" style="color:' + esc(accountColor(e.by || '')) + '">' + esc(displayName(e.by || '؟')) + ' <span class="text-violet-300/50 font-normal">· ' + fmtAgo(entryTs(e)) + '</span></div><div class="text-sm mt-0.5 whitespace-pre-wrap">' + highlightMentions((e.text || '').slice(0, 220)) + '</div></div>').join('')
-    : '<div class="glass rounded-2xl p-4 text-center text-sm text-violet-200/70">لا نشاط بعد في الدردشة الجماعية.</div>';
+  const sig = latest.map(e => e.id).join(',');
+  if (sig !== lastHomeSig) {
+    lastHomeSig = sig;
+    feed.innerHTML = latest.length
+      ? latest.map(e => '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold" style="color:' + esc(accountColor(e.by || '')) + '">' + esc(displayName(e.by || '؟')) + ' <span class="text-violet-300/50 font-normal">· ' + fmtAgo(entryTs(e)) + '</span></div><div class="text-sm mt-0.5 whitespace-pre-wrap">' + highlightMentions(e.text || '') + '</div></div>').join('')
+      : '<div class="glass rounded-2xl p-4 text-center text-sm text-violet-200/70">لا نشاط بعد في الدردشة الجماعية.</div>';
+  }
   refreshHomeStatsOnly(entries);
 }
 function refreshHomeStatsOnly(entriesOpt) {
@@ -632,11 +906,20 @@ function refreshHomeStatsOnly(entriesOpt) {
 }
 
 /* ---------- activity ---------- */
+let lastActivitySig = '';
 async function renderActivity() {
-  let entries = lsGet(LS_CACHE, []);
-  try { entries = mergeGroupCache(await bridgeGet('group'), LS_CACHE); } catch (e) {}
-  const chatItems = entries.map(e => ({ ts: entryTs(e), html: '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold" style="color:' + esc(accountColor(e.by || '')) + '">💬 ' + esc(displayName(e.by || '؟')) + ' <span class="text-violet-300/50 font-normal">· ' + fmtTime(entryTs(e)) + '</span></div><div class="text-sm mt-0.5 whitespace-pre-wrap">' + highlightMentions((e.text || '').slice(0, 260)) + '</div></div>' }));
-  const logItems = lsGet(LS_LOG, []).map(l => ({ ts: l.ts, html: '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold text-cyan-300">⚙️ حدث محلي <span class="text-violet-300/50 font-normal">· ' + fmtTime(l.ts) + '</span></div><div class="text-sm mt-0.5">' + esc(l.text) + '</div></div>' }));
+  // v2.8: من الفهرس مباشرة + تخطّي بالبصمة
+  let entries = sectionEntries(COUNCIL_ACCOUNT, 'group');
+  if (!entries.length) {
+    if (!entriesCache) { await fetchAllEntries(); entries = sectionEntries(COUNCIL_ACCOUNT, 'group'); }
+    if (!entries.length) entries = lsGet(LS_CACHE, []);
+  }
+  const log = lsGet(LS_LOG, []);
+  const sig = entries.length + '|' + (entries.length ? entries[entries.length - 1].id : '') + '|' + log.length + '|' + (log.length ? log[0].id : '');
+  if (sig === lastActivitySig) return;
+  lastActivitySig = sig;
+  const chatItems = entries.map(e => ({ ts: entryTs(e), html: '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold" style="color:' + esc(accountColor(e.by || '')) + '">💬 ' + esc(displayName(e.by || '؟')) + ' <span class="text-violet-300/50 font-normal">· ' + fmtTime(entryTs(e)) + '</span></div><div class="text-sm mt-0.5 whitespace-pre-wrap">' + highlightMentions(e.text || '') + '</div></div>' }));
+  const logItems = log.map(l => ({ ts: l.ts, html: '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold text-cyan-300">⚙️ حدث محلي <span class="text-violet-300/50 font-normal">· ' + fmtTime(l.ts) + '</span></div><div class="text-sm mt-0.5">' + esc(l.text) + '</div></div>' }));
   const all = chatItems.concat(logItems).sort((a, b) => b.ts - a.ts).slice(0, 80);
   document.getElementById('activityFeed').innerHTML = all.length
     ? all.map(x => x.html).join('')
@@ -682,9 +965,8 @@ async function loadToolsComplaints() {
   const box = document.getElementById('toolsComplaintsList');
   if (!box) return;
   try {
-    const all = await fetchAllEntries();
-    const list = all.filter(e => e.account === COUNCIL_ACCOUNT && e.section === COMPLAINTS_SECTION)
-      .sort((x, y) => (x.id < y.id ? -1 : 1)).slice(-30);
+    await fetchAllEntries(); // بلا قوة: الذاكرة الصالحة ٣٠ ثانية تخدم بلا تنزيل
+    const list = sectionEntries(COUNCIL_ACCOUNT, COMPLAINTS_SECTION).slice(-30);
     if (!list.length) { box.innerHTML = '<div class="text-[11px] text-violet-300/50">لا شكاوى بعد — اكتب أول شكوى بالأسفل وستصلك الردود هنا.</div>'; return; }
     box.innerHTML = list.map(e => {
       const who = e.by === 'Yousef' ? '👤 أنت' : (e.by === 'Muse' ? '🟣 ميوز 1' : (e.by === 'Instinct' ? '🟠 إنستنكت 1' : esc(displayName(e.by))));
@@ -714,7 +996,7 @@ async function sendToolsComplaint() {
   logEvent('📮 شكوى أُرسلت من قسم ' + (SECTION_NAMES_AR[sec] || sec));
   try {
     await bridgePostTo(COMPLAINTS_SECTION, full, 'Yousef');
-    entriesCacheAt = 0;
+    entriesStale = true;
     setTimeout(loadToolsComplaints, 600);
   } catch (e) {
     secError(sec, 'فشل إرسال الشكوى: ' + (e.message || e));
@@ -784,17 +1066,16 @@ function switchScreen(name) {
   document.querySelectorAll('[data-nav]').forEach(b => b.classList.toggle('active', b.getAttribute('data-nav') === name));
   toggleToolsPanel(false);
   renderSectionErrors();
-  if (groupPollTimer) { clearInterval(groupPollTimer); groupPollTimer = null; }
+  // v2.8: لا مؤقّتات لكل شاشة — الحلقة الرئيسة الموحّدة بدأت عند الإقلاع وتخدم الكل
   if (name === 'home') refreshHome();
   if (name === 'accounts') renderAccounts();
   if (name === 'tasks') renderTasks();
   if (name === 'activity') renderActivity();
   if (name === 'group') {
     renderRooms();
-    loadGroup(false);
-    groupPollTimer = setInterval(pollGroupTick, 5000);
+    loadGroup(true); // v2.7: النزول إلى أحدث رسالة عند فتح الدردشة — لا إلى أعلاها
   }
-  window.scrollTo(0, 0);
+  if (name !== 'group') window.scrollTo(0, 0); // v2.7: شاشة الدردشة تستثنى — تمريرها بيد loadGroup
 }
 function go(name) { toggleDrawer(false); switchScreen(name); }
 function toggleDrawer(open) {
@@ -854,6 +1135,8 @@ function initApp() {
   refreshHome();
   switchScreen('home');
   pullRemoteTasks();
+  // v2.8: الحلقة الرئيسة الموحّدة تبدأ مرة واحدة هنا وتخدم كل الأقسام
+  if (!masterTimer) masterTimer = setInterval(masterTick, 5000);
   const inp = document.getElementById('groupInput');
   if (inp) {
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendGroup(); } });
@@ -927,7 +1210,7 @@ async function authForgotSend() {
   const btn = document.getElementById('forgotSendBtn');
   btn.disabled = true; btn.textContent = 'جارٍ الإرسال…';
   try {
-    const res = await fetch(BRIDGE_BASE + '/entries', {
+    const res = await bridgeFetch('/entries', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Entry-Key': BRIDGE_KEY },
       body: JSON.stringify({ account: COUNCIL_ACCOUNT, section: RESET_SECTION, title: '', text: email, by: 'Yousef' })
@@ -951,7 +1234,7 @@ async function authForgotSend() {
 async function pollResetCode() {
   resetState.tries++;
   try {
-    const res = await fetch(BRIDGE_BASE + '/entries', { headers: { 'X-Entry-Key': BRIDGE_KEY } });
+    const res = await bridgeFetch('/entries', { headers: { 'X-Entry-Key': BRIDGE_KEY } });
     if (res.ok) {
       const data = await res.json();
       const mine = (data.entries || [])
@@ -997,3 +1280,9 @@ async function authResetSubmit() {
 
 /* ---------- init ---------- */
 document.addEventListener('DOMContentLoaded', () => { initAuth(); });
+/* v2.8: عند عودة التبويب للواجهة — تحديث فوري + إعادة تجربة قاعدة
+   الجسر الأساسية إن كنا على البديلة (بنمط مركز القيادة). */
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { bridgeReprobePrimary(); masterTick(); }
+});
+window.addEventListener('focus', bridgeReprobePrimary);

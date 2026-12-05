@@ -169,7 +169,7 @@
 
       <button onclick="lockApp()" class="w-full glass rounded-2xl p-3 mt-4 text-sm font-bold" style="color:#FCA5A5">🔒 قفل التطبيق</button>
 
-      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.5</div>
+      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.8</div>
     </aside>
   </div>
 
@@ -244,11 +244,14 @@
         </div>
         <div class="flex gap-2 shrink-0">
           <button onclick="openActivePanel()" class="glass rounded-lg px-2.5 py-1.5 text-xs">🟢 نشطون <span id="activeCount"></span></button>
+          <button onclick="toggleFilesPanel(true)" class="glass rounded-lg px-2.5 py-1.5 text-xs">📁 الملفات (٢٤)</button>
           <button onclick="toggleRoomsPanel(true)" class="glass rounded-lg px-2.5 py-1.5 text-xs">🚪 الغرف</button>
           <button onclick="loadGroup(true)" class="text-xs text-cyan-300">↻ تحديث</button>
         </div>
       </div>
+      <div id="groupConnStatus" class="text-[11px] text-amber-300/90 mb-2 px-1 leading-5"></div>
       <div id="groupMsgs" class="space-y-3 pb-2 min-h-[40vh]"></div>
+      <button id="newMsgsBtn" onclick="scrollGroupToBottom()" class="hidden fixed bottom-28 left-1/2 -translate-x-1/2 z-30 aurora-bg text-white text-xs font-bold rounded-full px-4 py-2 shadow-lg">↓ رسائل جديدة</button>
       <div class="sticky bottom-24 glass rounded-2xl p-2 flex gap-2 items-end">
         <textarea id="groupInput" rows="1" placeholder="اكتب رسالتك… استخدم @الاسم لاستدعاء حساب" class="flex-1 bg-white/5 border border-violet-400/25 rounded-xl px-3 py-2 text-sm resize-none max-h-28"></textarea>
         <button onclick="sendGroup()" class="aurora-bg text-white font-bold rounded-xl px-4 py-2 text-sm shrink-0">إرسال ➤</button>
@@ -294,6 +297,18 @@
       <div class="text-[11px] text-violet-200/70 mb-2">الحضور محسوب من آخر نشاط مسجل في غرف المجلس (نشط = نشاط خلال آخر ١٠ دقائق)</div>
       <div id="activeList"><div class="text-sm text-violet-200/70">جارٍ التحميل…</div></div>
       <button onclick="openActivePanel()" class="glass rounded-lg px-3 py-1.5 text-xs mt-3">↻ تحديث</button>
+    </aside>
+  </div>
+  <!-- ===== Files panel (v2.7): ملفات الغرفة الـ٢٤ ===== -->
+  <div id="filesWrap" class="fixed inset-0 z-40 hidden">
+    <div class="absolute inset-0 bg-black/60" onclick="toggleFilesPanel(false)"></div>
+    <aside class="absolute top-0 right-0 h-full w-[340px] max-w-[90vw] p-4 overflow-y-auto" style="background:linear-gradient(180deg,#1a0b30,#12081f);border-left:1px solid rgba(139,92,246,.3)">
+      <div class="flex items-center justify-between mb-1">
+        <div class="font-extrabold">📁 ملفات الغرفة (٢٤)</div>
+        <button onclick="toggleFilesPanel(false)" class="glass rounded-lg px-2 py-1 text-sm">✕</button>
+      </div>
+      <div class="text-[11px] text-violet-200/70 mb-3 leading-5">الملفات الشاملة لكل دردشات المدير يوسف — اضغط أي ملف لفتحه وتنزيله. وهي نفسها منشورة كنصوص كاملة في غرفة عائلة ميوز.</div>
+      <div id="filesList" class="space-y-2"></div>
     </aside>
   </div>
   <div id="toolsWrap" class="fixed inset-0 z-40 hidden">

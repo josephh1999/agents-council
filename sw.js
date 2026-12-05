@@ -1,5 +1,5 @@
 /* الحسابات المتعددة - مجلس الوكلاء — Service Worker */
-const CACHE_NAME = 'agents-council-v11';
+const CACHE_NAME = 'agents-council-v15'; // v2.8: رفع رقم الكاش إجباري — بدونه يبقى الهاتف على نسخة قديمة
 const CORE = ['./', './index.html', './app.js', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
