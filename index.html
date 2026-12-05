@@ -163,7 +163,7 @@
 
       <button onclick="lockApp()" class="w-full glass rounded-2xl p-3 mt-4 text-sm font-bold" style="color:#FCA5A5">🔒 قفل التطبيق</button>
 
-      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.1</div>
+      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.2</div>
     </aside>
   </div>
 
@@ -293,7 +293,8 @@
         <button onclick="copySectionErrors(currentScreen)" class="glass rounded-lg px-2.5 py-1 text-[11px]">📋 نسخ الأخطاء</button>
       </div>
       <div id="toolsErrList" class="mb-4"></div>
-      <div class="font-extrabold text-sm mb-1">📮 شكاوى هذا القسم</div>
+      <div class="font-extrabold text-sm mb-1">📮 شكاوى هذا القسم وردود الوكلاء</div>
+      <div id="toolsComplaintsList" class="mb-3 space-y-2"><div class="text-[11px] text-violet-300/50">جارٍ تحميل الشكاوى والردود…</div></div>
       <textarea id="toolsComplaint" rows="3" placeholder="اكتب شكواك عن هذا القسم… تصل إلى ميوز وإنستنكت" class="w-full bg-white/5 border border-violet-400/25 rounded-xl px-3 py-2 text-sm resize-none mb-2"></textarea>
       <button onclick="sendToolsComplaint()" class="aurora-bg text-white font-bold rounded-xl px-4 py-2 text-sm w-full">إرسال الشكوى ➤</button>
     </aside>
@@ -315,7 +316,16 @@
 <script src="app.js"></script>
 <script>
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+    window.addEventListener('load', async () => {
+      try {
+        const reg = await navigator.serviceWorker.register('sw.js');
+        reg.update();
+        let reloaded = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (reloaded) return; reloaded = true; location.reload();
+        });
+      } catch (e) {}
+    });
   }
 </script>
 </body>

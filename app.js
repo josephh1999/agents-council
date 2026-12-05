@@ -1,5 +1,5 @@
 /* ============================================================
-   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.1
+   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.2
    Multi-account council: accounts, group chat (bridge), tasks, activity.
    ============================================================ */
 
@@ -451,19 +451,30 @@ function bubbleHtml(e) {
       '<div class="text-sm whitespace-pre-wrap">' + highlightMentions(e.text || '') + '</div>' +
     '</div></div>';
 }
+let lastGroupSig = '';
 function renderGroup(entries) {
   const wrap = document.getElementById('groupMsgs');
-  if (!entries.length) {
+  const view = entries.slice(-80);
+  const sig = view.length + '|' + (view.length ? view[view.length - 1].id : '') + '|' + pendingEchoes.length;
+  if (sig === lastGroupSig) return;
+  lastGroupSig = sig;
+  if (!view.length) {
     wrap.innerHTML = '<div class="glass rounded-2xl p-6 text-center text-sm text-violet-200/70">لا رسائل بعد في الدردشة الجماعية — اكتب أول رسالة ووكّل من تشاء بمنشن @الاسم.</div>';
     return;
   }
-  wrap.innerHTML = entries.map(bubbleHtml).join('');
+  wrap.innerHTML = view.map(bubbleHtml).join('');
 }
 let groupPollTimer = null;
+let pendingEchoes = [];
 async function loadGroup(scroll) {
   try {
     const fresh = await bridgeGet();
-    const merged = mergeGroupCache(fresh);
+    if (pendingEchoes.length) {
+      const serverTexts = {};
+      fresh.forEach(e => { if (e.by === 'Yousef') serverTexts[(e.text || '').trim()] = true; });
+      pendingEchoes = pendingEchoes.filter(x => !serverTexts[(x.text || '').trim()]);
+    }
+    const merged = mergeGroupCache(fresh).concat(pendingEchoes);
     renderGroup(merged);
     if (scroll) { const w = document.getElementById('groupMsgs'); if (w) window.scrollTo(0, document.body.scrollHeight); }
     refreshHomeStatsOnly();
@@ -479,11 +490,17 @@ async function sendGroup() {
   const text = (inp.value || '').trim();
   if (!text) return;
   inp.value = '';
+  const echo = { id: 'local' + Date.now(), account: COUNCIL_ACCOUNT, section: roomSection(), by: 'Yousef', text: text };
+  pendingEchoes.push(echo);
+  renderGroup(mergeGroupCache([]).concat(pendingEchoes));
   try {
     await bridgePost(text);
     logEvent('💬 رسالة جديدة في ' + roomObj().name);
-    await loadGroup(false);
+    loadGroup(false);
   } catch (e) {
+    pendingEchoes = pendingEchoes.filter(x => x !== echo);
+    lastGroupSig = '';
+    renderGroup(mergeGroupCache([]).concat(pendingEchoes));
     secError('group', 'تعذّر إرسال رسالة: ' + (e.message || e));
     alert('تعذّر إرسال الرسالة — تحقق من الاتصال وحاول مجدداً');
     inp.value = text;
@@ -559,7 +576,25 @@ function renderSectionErrors() {
 function toggleToolsPanel(open) {
   const w = document.getElementById('toolsWrap');
   if (w) w.classList.toggle('hidden', !open);
-  if (open) renderSectionErrors();
+  if (open) { renderSectionErrors(); loadToolsComplaints(); }
+}
+async function loadToolsComplaints() {
+  const box = document.getElementById('toolsComplaintsList');
+  if (!box) return;
+  try {
+    const res = await fetch(BRIDGE_BASE + '/entries', { headers: { 'X-Entry-Key': BRIDGE_KEY } });
+    const data = await res.json();
+    const list = (data.entries || []).filter(e => e.account === COUNCIL_ACCOUNT && e.section === COMPLAINTS_SECTION)
+      .sort((x, y) => (x.id < y.id ? -1 : 1)).slice(-30);
+    if (!list.length) { box.innerHTML = '<div class="text-[11px] text-violet-300/50">لا شكاوى بعد — اكتب أول شكوى بالأسفل وستصلك الردود هنا.</div>'; return; }
+    box.innerHTML = list.map(e => {
+      const who = e.by === 'Yousef' ? '👤 أنت' : (e.by === 'Muse' ? '🟣 ميوز' : (e.by === 'Instinct' ? '🟠 إنستنكت' : e.by));
+      const mine = e.by === 'Yousef';
+      return '<div class="rounded-xl px-3 py-2 text-[12px] leading-relaxed ' + (mine ? 'bg-white/5 border border-white/10' : 'bg-violet-500/10 border border-violet-400/25') + '"><div class="text-[10px] text-violet-300/60 mb-0.5">' + who + '</div>' + escHtml(e.text || '') + '</div>';
+    }).join('');
+  } catch (err) {
+    box.innerHTML = '<div class="text-[11px] text-rose-300/70">تعذّر تحميل الشكاوى — تحقق من الاتصال</div>';
+  }
 }
 function openToolsPanel() { toggleToolsPanel(true); }
 async function sendToolsComplaint() {
@@ -570,6 +605,7 @@ async function sendToolsComplaint() {
   try {
     await bridgePostTo(COMPLAINTS_SECTION, '[قسم: ' + (SECTION_NAMES_AR[sec] || sec) + '] ' + text, 'Yousef');
     ta.value = '';
+    setTimeout(loadToolsComplaints, 900);
     logEvent('📮 شكوى أُرسلت من قسم ' + (SECTION_NAMES_AR[sec] || sec));
     alert('أُرسلت الشكوى ✔ — تصل إلى ميوز وإنستنكت في قسم الشكاوى');
   } catch (e) {
@@ -600,6 +636,7 @@ async function sendSectionComplaint(sec) {
   try {
     await bridgePostTo(COMPLAINTS_SECTION, '[قسم: ' + (SECTION_NAMES_AR[sec] || sec) + '] ' + text, 'Yousef');
     ta.value = '';
+    setTimeout(loadToolsComplaints, 900);
     logEvent('📮 شكوى أُرسلت من قسم ' + (SECTION_NAMES_AR[sec] || sec));
     alert('أُرسلت الشكوى ✔ — تصل إلى ميوز وإنستنكت في قسم الشكاوى');
   } catch (e) {
