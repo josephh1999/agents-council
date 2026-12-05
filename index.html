@@ -127,7 +127,13 @@
         <div class="text-[11px] text-violet-300/70 leading-tight">الحسابات المتعددة · الدردشة الجماعية · توكيل المهام</div>
       </div>
     </div>
-    <button onclick="toggleDrawer(true)" class="glass rounded-xl px-3 py-2 text-sm hover:bg-white/10" aria-label="القائمة الجانبية">☰ القائمة</button>
+    <div class="flex items-center gap-2 shrink-0">
+      <!-- زر الأخطاء والشكاوى المدمج (v2.5): في الترويسة العلوية بجانب القائمة — لا يغطي الدردشة ولا مربع النص -->
+      <div id="sideTools">
+        <button onclick="openToolsPanel()" class="glass rounded-full flex items-center justify-center relative" style="width:36px;height:36px;font-size:17px" aria-label="أخطاء وشكاوى القسم">🧯<span id="errBadge" class="hidden absolute font-extrabold" style="top:-4px;left:-4px;background:#EF4444;color:#fff;font-size:10px;min-width:18px;height:18px;border-radius:9999px;line-height:18px;padding:0 4px">0</span></button>
+      </div>
+      <button onclick="toggleDrawer(true)" class="glass rounded-xl px-3 py-2 text-sm hover:bg-white/10" aria-label="القائمة الجانبية">☰ القائمة</button>
+    </div>
   </header>
 
   <!-- ===== Drawer (right side in RTL) ===== -->
@@ -163,7 +169,7 @@
 
       <button onclick="lockApp()" class="w-full glass rounded-2xl p-3 mt-4 text-sm font-bold" style="color:#FCA5A5">🔒 قفل التطبيق</button>
 
-      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.3</div>
+      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.5</div>
     </aside>
   </div>
 
@@ -237,6 +243,7 @@
           <div class="text-[11px] text-violet-200/75" id="groupRoomSub">المدير يحدد من ينضم إلى هذه الدردشة</div>
         </div>
         <div class="flex gap-2 shrink-0">
+          <button onclick="openActivePanel()" class="glass rounded-lg px-2.5 py-1.5 text-xs">🟢 نشطون <span id="activeCount"></span></button>
           <button onclick="toggleRoomsPanel(true)" class="glass rounded-lg px-2.5 py-1.5 text-xs">🚪 الغرف</button>
           <button onclick="loadGroup(true)" class="text-xs text-cyan-300">↻ تحديث</button>
         </div>
@@ -274,12 +281,21 @@
 
   </main>
 
-  <!-- ===== Side tool buttons (errors + complaints) ===== -->
-  <div id="sideTools" class="fixed z-40" style="right:8px;top:112px">
-    <button onclick="openToolsPanel()" class="glass rounded-full flex items-center justify-center relative" style="width:44px;height:44px;font-size:19px" aria-label="أخطاء وشكاوى القسم">🧯<span id="errBadge" class="hidden absolute font-extrabold" style="top:-4px;left:-4px;background:#EF4444;color:#fff;font-size:10px;min-width:18px;height:18px;border-radius:9999px;line-height:18px;padding:0 4px">0</span></button>
-  </div>
+  <!-- (زر الأخطاء والشكاوى انتقل إلى الترويسة العلوية في v2.5) -->
 
   <!-- ===== Section tools side panel ===== -->
+  <div id="activeWrap" class="fixed inset-0 z-40 hidden">
+    <div class="absolute inset-0 bg-black/60" onclick="closeActivePanel()"></div>
+    <aside class="absolute top-0 right-0 h-full w-[320px] max-w-[88vw] p-4 overflow-y-auto" style="background:linear-gradient(180deg,#1a0b30,#12081f);border-left:1px solid rgba(139,92,246,.3)">
+      <div class="flex items-center justify-between mb-1">
+        <div class="font-extrabold">🟢 نشطون</div>
+        <button onclick="closeActivePanel()" class="glass rounded-lg px-2 py-1 text-sm">✕</button>
+      </div>
+      <div class="text-[11px] text-violet-200/70 mb-2">الحضور محسوب من آخر نشاط مسجل في غرف المجلس (نشط = نشاط خلال آخر ١٠ دقائق)</div>
+      <div id="activeList"><div class="text-sm text-violet-200/70">جارٍ التحميل…</div></div>
+      <button onclick="openActivePanel()" class="glass rounded-lg px-3 py-1.5 text-xs mt-3">↻ تحديث</button>
+    </aside>
+  </div>
   <div id="toolsWrap" class="fixed inset-0 z-40 hidden">
     <div class="absolute inset-0 bg-black/60" onclick="toggleToolsPanel(false)"></div>
     <aside class="absolute top-0 right-0 h-full w-[320px] max-w-[88vw] p-4 overflow-y-auto" style="background:linear-gradient(180deg,#1a0b30,#12081f);border-left:1px solid rgba(139,92,246,.3)">

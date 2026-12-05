@@ -1,5 +1,5 @@
 /* ============================================================
-   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.3
+   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.5
    Multi-account council: accounts, group chat (bridge), tasks, activity.
    ============================================================ */
 
@@ -11,8 +11,8 @@ const COUNCIL_SECTION = 'group';
 /* ---------- group-chat rooms (v2) ---------- */
 const DEFAULT_ROOMS = [
   { id: 'general',  name: 'الدردشة الجماعية العامة', icon: '💬', section: 'group',          desc: 'كل الحسابات مجتمعة — ميوز وإنستنكت معاً' },
-  { id: 'muse',     name: 'دردشة عائلة ميوز',       icon: '🟣', section: 'group-muse',     desc: 'ميوز الرئيسي وحسابات ميوز الأخرى فقط' },
-  { id: 'instinct', name: 'دردشة عائلة إنستنكت',    icon: '🌸', section: 'group-instinct', desc: 'إنستنكت الرئيسي وحسابات إنستنكت فقط' }
+  { id: 'muse',     name: 'دردشة عائلة ميوز',       icon: '🟣', section: 'group-muse',     desc: 'ميوز 1 وحسابات ميوز الأخرى فقط' },
+  { id: 'instinct', name: 'دردشة عائلة إنستنكت',    icon: '🌸', section: 'group-instinct', desc: 'إنستنكت 1 وحسابات إنستنكت فقط' }
 ];
 const LS_ROOMS_CUSTOM = 'council_rooms_custom';
 function getRooms() { return DEFAULT_ROOMS.concat(lsGet(LS_ROOMS_CUSTOM, [])); }
@@ -117,23 +117,46 @@ function logEvent(text) {
 }
 
 /* ---------- accounts ---------- */
+/* ---------- أسماء الحسابات: عربية مرقّمة بأمر المدير يوسف (v2.5) ----------
+   ميوز 1 / ميوز ٢ / ميوز ٣ / ميوز ٤ — إنستنكت 1 / إنستنكت ٢ …
+   الترحيل أدناه يبدّل الأسماء القديمة المحفوظة على الجهاز نفسه تلقائياً. */
+const ACCOUNT_RENAME = { 'ميوز الرئيسي': 'ميوز 1', 'Muse': 'ميوز 1', 'إنستنكت الرئيسي': 'إنستنكت 1', 'Instinct': 'إنستنكت 1' };
+const PLATFORM_RENAME = { 'Muse': 'ميوز', 'Instinct': 'إنستنكت' };
 const DEFAULT_ACCOUNTS = [
-  { name: 'ميوز الرئيسي',    platform: 'Muse',   color: '#F5C451', role: 'الحساب الرسمي الرئيسي — التنسيق والتوزيع', tasks: '', status: 'active',  main: true },
-  { name: 'ميوز ٢',          platform: 'Muse',   color: '#8B5CF6', role: '', tasks: '', status: 'pending' },
-  { name: 'ميوز ٣',          platform: 'Muse',   color: '#22D3EE', role: '', tasks: '', status: 'pending' },
-  { name: 'ميوز ٤',          platform: 'Muse',   color: '#34D399', role: '', tasks: '', status: 'pending' },
-  { name: 'إنستنكت الرئيسي', platform: 'Instinct', color: '#FB7185', role: 'الوكيل الثاني', tasks: '', status: 'active' }
+  { name: 'ميوز 1',          platform: 'ميوز',   color: '#F5C451', role: 'الحساب الرسمي الرئيسي — التنسيق والتوزيع', tasks: '', status: 'active',  main: true },
+  { name: 'ميوز ٢',          platform: 'ميوز',   color: '#8B5CF6', role: '', tasks: '', status: 'pending' },
+  { name: 'ميوز ٣',          platform: 'ميوز',   color: '#22D3EE', role: '', tasks: '', status: 'pending' },
+  { name: 'ميوز ٤',          platform: 'ميوز',   color: '#34D399', role: '', tasks: '', status: 'pending' },
+  { name: 'إنستنكت 1',       platform: 'إنستنكت', color: '#FB7185', role: 'الوكيل الثاني', tasks: '', status: 'active' }
 ];
 function getAccounts() {
   let accs = lsGet(LS_ACCOUNTS, null);
   if (!Array.isArray(accs) || !accs.length) { accs = DEFAULT_ACCOUNTS.slice(); lsSet(LS_ACCOUNTS, accs); }
+  // ترحيل الأسماء القديمة المحفوظة على الجهاز إلى الأسماء العربية المرقّمة
+  let changed = false;
+  accs.forEach(a => {
+    if (ACCOUNT_RENAME[a.name]) { a.name = ACCOUNT_RENAME[a.name]; changed = true; }
+    if (PLATFORM_RENAME[a.platform]) { a.platform = PLATFORM_RENAME[a.platform]; changed = true; }
+  });
+  if (changed) {
+    lsSet(LS_ACCOUNTS, accs);
+    const tasks = lsGet(LS_TASKS, []);
+    let tChanged = false;
+    tasks.forEach(t => { if (ACCOUNT_RENAME[t.accountName]) { t.accountName = ACCOUNT_RENAME[t.accountName]; tChanged = true; } });
+    if (tChanged) lsSet(LS_TASKS, tasks);
+  }
   return accs;
 }
 function saveAccounts(accs) { lsSet(LS_ACCOUNTS, accs); }
+function displayName(by) {
+  if (by === 'Yousef' || by === 'يوسف') return 'المدير يوسف';
+  return ACCOUNT_RENAME[by] || by;
+}
 function accountColor(name) {
-  const a = getAccounts().find(x => x.name === name);
+  const n = ACCOUNT_RENAME[name] || name;
+  const a = getAccounts().find(x => x.name === n);
   if (a) return a.color;
-  if (name === 'Yousef' || name === 'يوسف' || name === 'المدير') return '#F5C451';
+  if (n === 'Yousef' || n === 'يوسف' || n === 'المدير' || n === 'المدير يوسف') return '#F5C451';
   return '#8B5CF6';
 }
 function statusBadge(st) {
@@ -191,7 +214,7 @@ function renderDrawerAccounts() {
 function addAccount() {
   const name = prompt('اسم الحساب الجديد:');
   if (!name || !name.trim()) return;
-  const platform = prompt('المنصة (Muse / Instinct / أخرى):', 'Muse');
+  const platform = prompt('المنصة (ميوز / إنستنكت / أخرى):', 'ميوز');
   if (platform === null) return;
   const colors = ['#8B5CF6', '#22D3EE', '#34D399', '#FB7185', '#F59E0B', '#60A5FA'];
   const accs = getAccounts();
@@ -399,14 +422,16 @@ async function fetchAllEntries() {
   if (entriesCache && now - entriesCacheAt < 4000) return entriesCache;
   if (entriesInflight) return entriesInflight;
   entriesInflight = (async () => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 20000);
     try {
-      const res = await fetch(BRIDGE_BASE + '/entries', { headers: { 'X-Entry-Key': BRIDGE_KEY } });
+      const res = await fetch(BRIDGE_BASE + '/entries', { headers: { 'X-Entry-Key': BRIDGE_KEY }, signal: ctrl.signal });
       if (!res.ok) throw new Error('bridge ' + res.status);
       const data = await res.json();
       entriesCache = data.entries || [];
       entriesCacheAt = Date.now();
       return entriesCache;
-    } finally { entriesInflight = null; }
+    } finally { clearTimeout(timer); entriesInflight = null; }
   })();
   return entriesInflight;
 }
@@ -422,6 +447,7 @@ async function bridgePost(text) {
     body: JSON.stringify({ account: COUNCIL_ACCOUNT, section: roomSection(), title: '', text: text, by: 'Yousef' })
   });
   if (!res.ok) throw new Error('bridge post ' + res.status);
+  entriesCache = null;
   return res.json();
 }
 async function bridgePostTo(section, text, by) {
@@ -431,6 +457,7 @@ async function bridgePostTo(section, text, by) {
     body: JSON.stringify({ account: COUNCIL_ACCOUNT, section: section, title: '', text: text, by: by || 'Yousef' })
   });
   if (!res.ok) throw new Error('bridge post ' + res.status);
+  entriesCache = null;
   return res.json();
 }
 function entryTs(e) {
@@ -440,6 +467,10 @@ function entryTs(e) {
 function mergeGroupCache(entries, keyOpt) {
   const key = keyOpt || roomCacheKey();
   const cache = lsGet(key, []);
+  if (!entries || !entries.length) return cache;
+  const known = {};
+  cache.forEach(e => { known[e.id] = true; });
+  if (!entries.some(e => !known[e.id])) return cache;
   const byId = {};
   cache.forEach(e => { byId[e.id] = e; });
   entries.forEach(e => { byId[e.id] = e; });
@@ -456,9 +487,9 @@ function highlightMentions(text) {
   return out;
 }
 function bubbleHtml(e) {
-  const by = e.by || '؟';
-  const mine = by === 'Yousef';
-  const color = accountColor(by);
+  const by = displayName(e.by || '؟');
+  const mine = e.by === 'Yousef';
+  const color = accountColor(e.by);
   return '<div class="flex ' + (mine ? 'justify-start' : 'justify-end') + '">' +
     '<div class="bubble ' + (mine ? 'bubble-me' : 'bubble-other') + '">' +
       '<div class="text-[11px] font-extrabold mb-1" style="color:' + esc(color) + '">' + esc(by) +
@@ -466,6 +497,29 @@ function bubbleHtml(e) {
       '<div class="text-sm whitespace-pre-wrap">' + highlightMentions(e.text || '') + '</div>' +
     '</div></div>';
 }
+/* ---------- presence (نشطون) ---------- */
+const ACTIVE_WINDOW_MS = 10 * 60 * 1000;
+function lastActivityMap(entries) { const last = {}; (entries || []).forEach(e => { if (e.account !== COUNCIL_ACCOUNT) return; const ts = parseInt(String(e.id || '').replace(/^e/, ''), 10); if (!ts) return; const by = e.by || ''; if (!last[by] || ts > last[by]) last[by] = ts; }); return last; }
+function fmtAgo(ts) { const m = Math.max(0, Math.round((Date.now() - ts) / 60000)); if (m < 1) return 'الآن'; if (m < 60) return 'منذ ' + m + ' دقيقة'; const hh = Math.floor(m / 60); if (hh < 24) return 'منذ ' + hh + ' ساعة'; return 'منذ ' + Math.floor(hh / 24) + ' يوم'; }
+async function openActivePanel() { const w = $('activeWrap'); if (w) w.classList.remove('hidden'); renderActiveList(); try { await fetchAllEntries(); renderActiveList(); } catch (e) {} }
+function closeActivePanel() { const w = $('activeWrap'); if (w) w.classList.add('hidden'); }
+function renderActiveList() {
+  const box = $('activeList'); if (!box) return;
+  const last = lastActivityMap(entriesCache || []);
+  const names = new Set(Object.keys(last));
+  try { getAccounts().forEach(ac => { if (ac && ac.name) names.add(ac.name); }); } catch (e) {}
+  names.add('Yousef');
+  const rows = [...names].map(raw => {
+    const name = displayName(raw);
+    let ts = last[raw] || 0;
+    Object.keys(last).forEach(k => { if (displayName(k) === name && last[k] > ts) ts = last[k]; });
+    return { name, ts };
+  }).filter((r, i, arr) => arr.findIndex(x => x.name === r.name) === i).sort((x, y) => y.ts - x.ts);
+  const activeCount = rows.filter(r => r.ts && Date.now() - r.ts <= ACTIVE_WINDOW_MS).length;
+  const badge = $('activeCount'); if (badge) badge.textContent = activeCount ? '(' + activeCount + ')' : '';
+  box.innerHTML = rows.length ? rows.map(r => { const on = r.ts && Date.now() - r.ts <= ACTIVE_WINDOW_MS; return '<div class="flex items-center gap-2 py-2" style="border-bottom:1px solid rgba(255,255,255,.06)"><span style="width:10px;height:10px;border-radius:50%;flex-shrink:0;background:' + (on ? '#34D399' : '#475569') + ';box-shadow:' + (on ? '0 0 8px #34D399' : 'none') + '"></span><span class="flex-1 text-sm font-bold">' + esc(r.name) + '</span><span class="text-[11px]" style="color:' + (on ? '#6EE7B7' : '#94A3B8') + '">' + (r.ts ? (on ? 'نشط الآن' : 'آخر ظهور ' + fmtAgo(r.ts)) : 'لا نشاط مسجل بعد') + '</span></div>'; }).join('') : '<div class="text-sm text-violet-200/70">لا بيانات بعد</div>';
+}
+
 let lastGroupSig = '';
 function renderGroup(entries) {
   const wrap = document.getElementById('groupMsgs');
@@ -481,23 +535,54 @@ function renderGroup(entries) {
 }
 let groupPollTimer = null;
 let pendingEchoes = [];
+let groupLoading = false;
+let groupPollBackoffUntil = 0;
+let lastPollErrAt = 0;
+let lastTypingAt = 0;
+const freshSigs = {};
+let lastRenderedRoom = null;
+function userTypingNow() { return Date.now() - lastTypingAt < 4000; }
+function pollGroupTick() {
+  if (currentScreen !== 'group') return;
+  if (document.hidden) return; // التبويب مخفي: لا جلب ولا رسم — يوفّر البطارية والبيانات
+  if (groupLoading) return;
+  if (Date.now() < groupPollBackoffUntil) return;
+  if (userTypingNow()) return;
+  loadGroup(false);
+}
 async function loadGroup(scroll) {
+  if (groupLoading) return;
+  groupLoading = true;
   try {
     const fresh = await bridgeGet();
+    groupPollBackoffUntil = 0;
     if (pendingEchoes.length) {
       const serverTexts = {};
       fresh.forEach(e => { if (e.by === 'Yousef') serverTexts[(e.text || '').trim()] = true; });
       pendingEchoes = pendingEchoes.filter(x => !serverTexts[(x.text || '').trim()]);
     }
+    // لا عمل إطلاقاً إن لم يتغيّر شيء: لا كتابة تخزين ولا إعادة رسم ولا تحديث إحصاءات
+    const freshSig = roomSection() + '|' + fresh.length + '|' + fresh.map(e => e.id).sort().join(',') + '|' + pendingEchoes.map(x => x.id).join(',');
+    const roomChanged = lastRenderedRoom !== curRoom;
+    if (!roomChanged && freshSig === freshSigs[curRoom]) return;
+    freshSigs[curRoom] = freshSig;
+    lastRenderedRoom = curRoom;
     const merged = mergeGroupCache(fresh).concat(pendingEchoes);
     renderGroup(merged);
     if (scroll) { const w = document.getElementById('groupMsgs'); if (w) window.scrollTo(0, document.body.scrollHeight); }
     refreshHomeStatsOnly();
   } catch (e) {
-    secError('group', 'تعذّر تحميل رسائل الغرفة: ' + (e.message || e));
+    // الجسر نائم/متعذّر: تراجع 15 ثانية + سجّل الخطأ مرة واحدة كل دقيقة فقط
+    groupPollBackoffUntil = Date.now() + 15000;
+    if (Date.now() - lastPollErrAt > 60000) {
+      lastPollErrAt = Date.now();
+      secError('group', 'تعذّر تحميل رسائل الغرفة: ' + (e.message || e));
+    }
     const cache = lsGet(roomCacheKey(), []);
     if (cache.length) renderGroup(cache);
     else document.getElementById('groupMsgs').innerHTML = '<div class="glass rounded-2xl p-6 text-center text-sm" style="color:#FCA5A5">تعذّر الاتصال بالجسر الآن — حاول «تحديث» بعد قليل.</div>';
+  } finally {
+    groupLoading = false;
   }
 }
 async function sendGroup() {
@@ -530,7 +615,7 @@ async function refreshHome() {
   try { entries = mergeGroupCache(await bridgeGet('group'), LS_CACHE); } catch (e) {}
   const latest = entries.slice(-5).reverse();
   feed.innerHTML = latest.length
-    ? latest.map(e => '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold" style="color:' + esc(accountColor(e.by || '')) + '">' + esc(e.by || '؟') + ' <span class="text-violet-300/50 font-normal">· ' + fmtAgo(entryTs(e)) + '</span></div><div class="text-sm mt-0.5 whitespace-pre-wrap">' + highlightMentions((e.text || '').slice(0, 220)) + '</div></div>').join('')
+    ? latest.map(e => '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold" style="color:' + esc(accountColor(e.by || '')) + '">' + esc(displayName(e.by || '؟')) + ' <span class="text-violet-300/50 font-normal">· ' + fmtAgo(entryTs(e)) + '</span></div><div class="text-sm mt-0.5 whitespace-pre-wrap">' + highlightMentions((e.text || '').slice(0, 220)) + '</div></div>').join('')
     : '<div class="glass rounded-2xl p-4 text-center text-sm text-violet-200/70">لا نشاط بعد في الدردشة الجماعية.</div>';
   refreshHomeStatsOnly(entries);
 }
@@ -550,7 +635,7 @@ function refreshHomeStatsOnly(entriesOpt) {
 async function renderActivity() {
   let entries = lsGet(LS_CACHE, []);
   try { entries = mergeGroupCache(await bridgeGet('group'), LS_CACHE); } catch (e) {}
-  const chatItems = entries.map(e => ({ ts: entryTs(e), html: '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold" style="color:' + esc(accountColor(e.by || '')) + '">💬 ' + esc(e.by || '؟') + ' <span class="text-violet-300/50 font-normal">· ' + fmtTime(entryTs(e)) + '</span></div><div class="text-sm mt-0.5 whitespace-pre-wrap">' + highlightMentions((e.text || '').slice(0, 260)) + '</div></div>' }));
+  const chatItems = entries.map(e => ({ ts: entryTs(e), html: '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold" style="color:' + esc(accountColor(e.by || '')) + '">💬 ' + esc(displayName(e.by || '؟')) + ' <span class="text-violet-300/50 font-normal">· ' + fmtTime(entryTs(e)) + '</span></div><div class="text-sm mt-0.5 whitespace-pre-wrap">' + highlightMentions((e.text || '').slice(0, 260)) + '</div></div>' }));
   const logItems = lsGet(LS_LOG, []).map(l => ({ ts: l.ts, html: '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold text-cyan-300">⚙️ حدث محلي <span class="text-violet-300/50 font-normal">· ' + fmtTime(l.ts) + '</span></div><div class="text-sm mt-0.5">' + esc(l.text) + '</div></div>' }));
   const all = chatItems.concat(logItems).sort((a, b) => b.ts - a.ts).slice(0, 80);
   document.getElementById('activityFeed').innerHTML = all.length
@@ -602,7 +687,7 @@ async function loadToolsComplaints() {
       .sort((x, y) => (x.id < y.id ? -1 : 1)).slice(-30);
     if (!list.length) { box.innerHTML = '<div class="text-[11px] text-violet-300/50">لا شكاوى بعد — اكتب أول شكوى بالأسفل وستصلك الردود هنا.</div>'; return; }
     box.innerHTML = list.map(e => {
-      const who = e.by === 'Yousef' ? '👤 أنت' : (e.by === 'Muse' ? '🟣 ميوز' : (e.by === 'Instinct' ? '🟠 إنستنكت' : e.by));
+      const who = e.by === 'Yousef' ? '👤 أنت' : (e.by === 'Muse' ? '🟣 ميوز 1' : (e.by === 'Instinct' ? '🟠 إنستنكت 1' : esc(displayName(e.by))));
       const mine = e.by === 'Yousef';
       return '<div class="rounded-xl px-3 py-2 text-[12px] leading-relaxed ' + (mine ? 'bg-white/5 border border-white/10' : 'bg-violet-500/10 border border-violet-400/25') + '"><div class="text-[10px] text-violet-300/60 mb-0.5">' + who + '</div>' + escHtml(e.text || '') + '</div>';
     }).join('');
@@ -707,7 +792,7 @@ function switchScreen(name) {
   if (name === 'group') {
     renderRooms();
     loadGroup(false);
-    groupPollTimer = setInterval(() => { if (currentScreen === 'group') loadGroup(false); }, 5000);
+    groupPollTimer = setInterval(pollGroupTick, 5000);
   }
   window.scrollTo(0, 0);
 }
@@ -770,7 +855,10 @@ function initApp() {
   switchScreen('home');
   pullRemoteTasks();
   const inp = document.getElementById('groupInput');
-  if (inp) inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendGroup(); } });
+  if (inp) {
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendGroup(); } });
+    inp.addEventListener('input', () => { lastTypingAt = Date.now(); });
+  }
   const tt = document.getElementById('taskTitle');
   if (tt) { tt.addEventListener('input', autoGrowTaskTitle); autoGrowTaskTitle(); }
 }
