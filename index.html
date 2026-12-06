@@ -184,7 +184,7 @@
 
       <button onclick="lockApp()" class="w-full glass rounded-2xl p-3 mt-4 text-sm font-bold" style="color:#FCA5A5">🔒 قفل التطبيق</button>
 
-      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.18</div>
+      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.19</div>
     </aside>
   </div>
 
@@ -354,13 +354,13 @@
     <div class="absolute inset-0 bg-black/70" onclick="closeMsgMenu()"></div>
     <aside id="msgMenuSheet" class="absolute bottom-0 inset-x-0 mx-auto w-full max-w-md p-4 overflow-y-auto" style="max-height:88vh;background:linear-gradient(180deg,#1a0b30,#12081f);border-top:1px solid rgba(139,92,246,.4);border-radius:22px 22px 0 0">
       <div class="flex items-center justify-between mb-2">
-        <div class="font-extrabold">⚙️ إعدادات الرسالة</div>
+        <div id="msgMenuTitle" class="font-extrabold">⚙️ إعدادات الرسالة</div>
         <button onclick="closeMsgMenu()" class="glass rounded-lg px-2 py-1 text-sm">✕</button>
       </div>
       <div id="msgMenuPreview" class="glass rounded-2xl px-3 py-2 text-[12px] leading-6 mb-3 whitespace-pre-wrap"></div>
       <div id="msgMenuActions" class="grid grid-cols-2 gap-2"></div>
       <div id="msgForwardBox" class="hidden mt-3">
-        <div class="font-extrabold text-sm mb-2">↪️ إعادة توجيه إلى غرفة:</div>
+        <div class="font-extrabold text-sm mb-2">↪️ اختر وجهة إعادة التوجيه:</div>
         <div id="msgForwardRooms" class="space-y-2"></div>
       </div>
     </aside>

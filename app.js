@@ -1,5 +1,5 @@
 /* ============================================================
-   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.18
+   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.19
    Multi-account council: accounts, group chat (bridge), tasks, activity.
    v2.8 (إصلاح التعليق والبطء — بنمط مركز القيادة): طبقة بيانات واحدة
    بحلقة رئيسة موحّدة كل ٥ ثوانٍ، معالجة تزايدية بعلامة مائية (لا يُلمس
@@ -52,6 +52,9 @@
    v2.18: أزرار إجراءات أسفل كل فقاعة رسالة (بأمر المدير، مثل
    أزرار رسائل مركز القيادة): رد، إعادة توجيه، نسخ، مشاركة،
    تثبيت، إخفاء (+تعديل لرسائل المدير) — نفس معالجات قائمة ⋯.
+   v2.19: إعادة التوجيه بنمط واتساب (أمر المدير): منتقي وجهة —
+   غرفة داخل الدردشة أو «خارج الدردشة» مشاركة/نسخ — والرسالة
+   المُعاد توجيهها لا تظهر أبداً في مربع النص ولا تمسّ مسودته.
    ============================================================ */
 
 const BRIDGE_BASE = 'https://studio-bridge.jalyazidiie.workers.dev';
@@ -957,6 +960,7 @@ function openMsgMenu(id) {
   const e = findMsg(id);
   if (!e) return;
   msgMenuEntry = e;
+  const ttl = document.getElementById('msgMenuTitle'); if (ttl) ttl.textContent = '⚙️ إعدادات الرسالة';
   const prev = document.getElementById('msgMenuPreview');
   if (prev) prev.textContent = displayName(e.by || '؟') + ' · ' + fmtTime(entryTs(e)) + '\n' + String(e.text || '').slice(0, 160);
   const fb = document.getElementById('msgForwardBox'); if (fb) fb.classList.add('hidden');
@@ -991,34 +995,61 @@ function msgReply() {
   try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (err) {}
   scrollGroupToBottom();
 }
+/* v2.19: إعادة توجيه بنمط واتساب — منتقي وجهة فقط: غرفة داخل
+   الدردشة (POST مباشر بعلامة «مُعاد توجيهها») أو خارج الدردشة
+   (مشاركة النظام/نسخ). لا يمسّ مربع النص أبداً: لا تعبئة ولا
+   مسح لمسودة المدير — التوجيه ليس رداً ولا تعديلاً. */
 function msgShowForward() {
   const box = document.getElementById('msgForwardBox');
   const list = document.getElementById('msgForwardRooms');
-  if (!box || !list) return;
-  list.innerHTML = getRooms().map(r =>
-    '<button data-room-id="' + esc(r.id) + '" onclick="msgForwardTo(this.dataset.roomId)" class="glass rounded-xl px-3 text-sm font-bold w-full text-right" style="min-height:52px;padding-top:12px;padding-bottom:12px;touch-action:manipulation">' +
-    roomIconHtml(r, 22) + ' ' + esc(r.name) + (r.id === curRoom ? ' <span class="text-[11px] text-violet-300/70">(الغرفة الحالية)</span>' : '') + '</button>').join('');
+  if (!box || !list || !msgMenuEntry) return;
+  const ttl = document.getElementById('msgMenuTitle'); if (ttl) ttl.textContent = '↪️ إعادة توجيه الرسالة';
+  const roomBtn = r =>
+    '<button type="button" data-room-id="' + esc(r.id) + '" onclick="msgForwardTo(this.dataset.roomId)" class="glass rounded-xl px-3 text-sm font-bold w-full text-right" style="min-height:52px;padding-top:12px;padding-bottom:12px;touch-action:manipulation">' +
+    roomIconHtml(r, 22) + ' ' + esc(r.name) + (r.id === curRoom ? ' <span class="text-[11px] text-violet-300/70">(الغرفة الحالية)</span>' : '') + '</button>';
+  list.innerHTML =
+    '<div class="text-[11px] font-extrabold text-violet-300/80">داخل الدردشة — اختر غرفة:</div>' +
+    getRooms().map(roomBtn).join('') +
+    '<div class="text-[11px] font-extrabold text-violet-300/80 pt-1">أو خارج الدردشة:</div>' +
+    '<button type="button" data-forward-outside="1" onclick="msgForwardOutside()" class="glass rounded-xl px-3 text-sm font-bold w-full text-right" style="min-height:52px;padding-top:12px;padding-bottom:12px;touch-action:manipulation">📤 خارج الدردشة — مشاركة عبر التطبيقات</button>' +
+    '<button type="button" onclick="msgForwardBack()" class="glass rounded-xl px-3 text-sm font-bold w-full text-right" style="min-height:52px;padding-top:12px;padding-bottom:12px;touch-action:manipulation">↩️ رجوع لإعدادات الرسالة</button>';
   box.classList.remove('hidden');
   const ac = document.getElementById('msgMenuActions'); if (ac) ac.classList.add('hidden');
   const sheet = document.getElementById('msgMenuSheet'); if (sheet) sheet.scrollTop = 0;
   box.scrollIntoView({ block: 'start' });
 }
+function msgForwardBack() {
+  const fb = document.getElementById('msgForwardBox'); if (fb) fb.classList.add('hidden');
+  const ac = document.getElementById('msgMenuActions'); if (ac) ac.classList.remove('hidden');
+  const ttl = document.getElementById('msgMenuTitle'); if (ttl) ttl.textContent = '⚙️ إعدادات الرسالة';
+}
+function forwardedText(e) {
+  return '↪️ مُعاد توجيهها من ' + roomObj().name + ' · أصلها من ' + displayName(e.by || '؟') + ':\n' + (e.text || '');
+}
 async function msgForwardTo(roomId) {
   const e = msgMenuEntry; if (!e) return;
   const room = getRooms().find(r => r.id === roomId); if (!room) return;
-  const text = '↪️ مُعاد توجيهها من ' + roomObj().name + ' · أصلها من ' + displayName(e.by || '؟') + ':\n' + (e.text || '');
   const list = document.getElementById('msgForwardRooms');
-  if (list) list.querySelectorAll('button').forEach(b => { b.disabled = true; b.style.opacity = '.55'; });
+  const btns = list ? list.querySelectorAll('button') : [];
+  btns.forEach(b => { b.disabled = true; b.style.opacity = '.55'; });
   try {
-    await bridgePostTo(room.section, text, 'Yousef', 'إعادة توجيه');
+    await bridgePostTo(room.section, forwardedText(e), 'Yousef', 'إعادة توجيه');
     closeMsgMenu();
     logEvent('↪️ أُعيد توجيه رسالة إلى ' + room.name);
     alert('↪️ أُعيد توجيه الرسالة إلى «' + room.name + '» ✔');
     if (room.id === curRoom) loadGroup(true);
   } catch (err) {
+    btns.forEach(b => { b.disabled = false; b.style.opacity = ''; });
     secError('group', 'تعذّرت إعادة توجيه رسالة: ' + (err.message || err));
     alert('تعذّرت إعادة التوجيه — تحقق من الاتصال وحاول مجدداً');
   }
+}
+async function msgForwardOutside() {
+  const e = msgMenuEntry; if (!e) return;
+  const t = forwardedText(e);
+  closeMsgMenu();
+  if (navigator.share) { try { await navigator.share({ text: t }); return; } catch (err) { if (err && err.name === 'AbortError') return; } }
+  copyTextRobust(t);
 }
 function msgCopy() { const e = msgMenuEntry; if (!e) return; const t = e.text || ''; closeMsgMenu(); copyTextRobust(t); }
 async function msgShare() {

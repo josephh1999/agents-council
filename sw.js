@@ -1,5 +1,5 @@
 /* الحسابات المتعددة - مجلس الوكلاء — Service Worker */
-const CACHE_NAME = 'agents-council-v25'; // v2.18: أزرار إجراءات أسفل كل فقاعة رسالة
+const CACHE_NAME = 'agents-council-v26'; // v2.19: إعادة توجيه بنمط واتساب — منتقي وجهة، لا مربع نص
 const CORE = ['./', './index.html', './app.js', './tailwind.css', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
