@@ -1,5 +1,5 @@
 /* ============================================================
-   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.17
+   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.18
    Multi-account council: accounts, group chat (bridge), tasks, activity.
    v2.8 (إصلاح التعليق والبطء — بنمط مركز القيادة): طبقة بيانات واحدة
    بحلقة رئيسة موحّدة كل ٥ ثوانٍ، معالجة تزايدية بعلامة مائية (لا يُلمس
@@ -49,6 +49,9 @@
    dir=rtl مع unicode-bidi: plaintext ومحاذاة يمين وارتفاع سطر
    مريح، والمقاطع اللاتينية (group-muse، روابط، أسماء أقسام)
    تُعزل داخل <bdi> فلا تعيد ترتيب الجملة العربية حولها.
+   v2.18: أزرار إجراءات أسفل كل فقاعة رسالة (بأمر المدير، مثل
+   أزرار رسائل مركز القيادة): رد، إعادة توجيه، نسخ، مشاركة،
+   تثبيت، إخفاء (+تعديل لرسائل المدير) — نفس معالجات قائمة ⋯.
    ============================================================ */
 
 const BRIDGE_BASE = 'https://studio-bridge.jalyazidiie.workers.dev';
@@ -891,7 +894,34 @@ function bubbleHtml(e) {
         '<button data-msg-id="' + esc(e.id) + '" onclick="openMsgMenu(this.dataset.msgId)" class="glass rounded-full shrink-0" style="width:28px;height:28px;font-size:15px;line-height:1" aria-label="إعدادات الرسالة" title="إعدادات الرسالة">⋯</button>' +
       '</div>' +
       bubbleTextHtml(e) +
+      msgActionsHtml(e, mine) +
     '</div></div>';
+}
+/* v2.18: صف أزرار أسفل الفقاعة — نفس إجراءات قائمة ⋯ بلا فتحها */
+function msgActionsHtml(e, mine) {
+  const b = (act, label) => '<button type="button" data-msg-id="' + esc(e.id) + '" data-act="' + act +
+    '" onclick="msgBubbleAction(this.dataset.msgId,this.dataset.act)" class="msg-act-btn" aria-label="' + label + '">' + label + '</button>';
+  return '<div dir="rtl" class="msg-actions">' +
+    b('reply', '↩️ رد') +
+    b('forward', '↪️ إعادة توجيه') +
+    b('copy', '📋 نسخ') +
+    b('share', '📤 مشاركة') +
+    b('pin', isPinnedMsg(e.id) ? '📌 إلغاء التثبيت' : '📌 تثبيت') +
+    (mine ? b('edit', '✏️ تعديل') : '') +
+    b('hide', '🗑 إخفاء') +
+    '</div>';
+}
+function msgBubbleAction(id, act) {
+  const e = findMsg(id); if (!e) return;
+  if (act === 'forward') { openMsgMenu(id); msgShowForward(); return; }
+  if (act === 'edit' && e.by !== 'Yousef') return;
+  msgMenuEntry = e;
+  if (act === 'reply') msgReply();
+  else if (act === 'copy') msgCopy();
+  else if (act === 'share') msgShare();
+  else if (act === 'pin') msgTogglePin();
+  else if (act === 'edit') msgEditResend();
+  else if (act === 'hide') msgHide();
 }
 /* v2.13: طيّ الرسائل الطويلة جداً — رسم عشرات آلاف الأحرف في
    فقاعات الغرفة كان يجعل الصفحة ثقيلة فيعلق مربع النص ويتأخر

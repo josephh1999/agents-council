@@ -52,6 +52,10 @@
   .bubble-me { background: linear-gradient(135deg, rgba(245,196,81,.25), rgba(245,196,81,.12)); border: 1px solid rgba(245,196,81,.45); border-bottom-right-radius: 6px; }
   .bubble-other { background: rgba(255,255,255,.06); border: 1px solid rgba(139,92,246,.25); border-bottom-left-radius: 6px; }
   .mention { font-weight: 800; color: #F5C451; }
+  /* v2.18: أزرار إجراءات أسفل كل فقاعة (مثل مركز القيادة) */
+  .msg-actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; padding-top:8px; border-top:1px solid rgba(139,92,246,.25); direction:rtl; }
+  .msg-act-btn { min-height:40px; padding:6px 10px; border-radius:10px; font-size:12px; font-weight:700; color:#EDE9FE; background:rgba(35,18,58,.92); border:1px solid rgba(139,92,246,.35); touch-action:manipulation; -webkit-tap-highlight-color:transparent; cursor:pointer; }
+  .msg-act-btn:active { background:rgba(139,92,246,.45); }
   .dot { width: 10px; height: 10px; border-radius: 9999px; display: inline-block; }
   /* v2.15: أيقونة خاصة لكل وكيل */
   .agent-icon { display:inline-flex; align-items:center; justify-content:center; border-radius:9999px; border:1.5px solid; padding:3px; flex-shrink:0; overflow:hidden; }
@@ -180,7 +184,7 @@
 
       <button onclick="lockApp()" class="w-full glass rounded-2xl p-3 mt-4 text-sm font-bold" style="color:#FCA5A5">🔒 قفل التطبيق</button>
 
-      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.17</div>
+      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.18</div>
     </aside>
   </div>
 
