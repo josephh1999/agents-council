@@ -1,5 +1,5 @@
 /* الحسابات المتعددة - مجلس الوكلاء — Service Worker */
-const CACHE_NAME = 'agents-council-v23'; // v2.16: إصلاح تنسيق نص الفقاعات (dir=rtl + unicode-bidi plaintext + عزل المقاطع اللاتينية بـ bdi)
+const CACHE_NAME = 'agents-council-v24'; // v2.16: إصلاح تنسيق نص الفقاعات (dir=rtl + unicode-bidi plaintext + عزل المقاطع اللاتينية بـ bdi)
 const CORE = ['./', './index.html', './app.js', './tailwind.css', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {

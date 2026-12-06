@@ -1,5 +1,5 @@
 /* ============================================================
-   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.16
+   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.17
    Multi-account council: accounts, group chat (bridge), tasks, activity.
    v2.8 (إصلاح التعليق والبطء — بنمط مركز القيادة): طبقة بيانات واحدة
    بحلقة رئيسة موحّدة كل ٥ ثوانٍ، معالجة تزايدية بعلامة مائية (لا يُلمس
@@ -820,11 +820,11 @@ async function bridgePost(text) {
   entriesStale = true; // v2.8: لا إبطال كامل للذاكرة — الحلقة تؤكّد النسخة الخادمية
   return res.json();
 }
-async function bridgePostTo(section, text, by) {
+async function bridgePostTo(section, text, by, title) {
   const res = await bridgeFetch('/entries', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Entry-Key': BRIDGE_KEY },
-    body: JSON.stringify({ account: COUNCIL_ACCOUNT, section: section, title: '', text: text, by: by || 'Yousef' })
+    body: JSON.stringify({ account: COUNCIL_ACCOUNT, section: section, title: title || '', text: text, by: by || 'Yousef' })
   });
   if (!res.ok) throw new Error('bridge post ' + res.status);
   entriesStale = true;
@@ -928,10 +928,12 @@ function openMsgMenu(id) {
   if (!e) return;
   msgMenuEntry = e;
   const prev = document.getElementById('msgMenuPreview');
-  if (prev) prev.textContent = displayName(e.by || '؟') + ' · ' + fmtTime(entryTs(e)) + '\n' + String(e.text || '').slice(0, 500);
+  if (prev) prev.textContent = displayName(e.by || '؟') + ' · ' + fmtTime(entryTs(e)) + '\n' + String(e.text || '').slice(0, 160);
   const fb = document.getElementById('msgForwardBox'); if (fb) fb.classList.add('hidden');
+  const ac0 = document.getElementById('msgMenuActions'); if (ac0) ac0.classList.remove('hidden');
+  const sheet = document.getElementById('msgMenuSheet'); if (sheet) sheet.scrollTop = 0;
   const mine = e.by === 'Yousef';
-  const btn = (fn, label) => '<button onclick="' + fn + '" class="glass rounded-xl px-3 py-2.5 text-sm font-bold text-right">' + label + '</button>';
+  const btn = (fn, label) => '<button type="button" onclick="' + fn + '" class="glass rounded-xl px-3 text-sm font-bold text-right" style="min-height:52px;padding-top:12px;padding-bottom:12px;touch-action:manipulation">' + label + '</button>';
   const acts = document.getElementById('msgMenuActions');
   if (acts) acts.innerHTML =
     btn('msgReply()', '↩️ رد على الرسالة') +
@@ -952,7 +954,9 @@ function msgReply() {
   closeMsgMenu();
   const inp = document.getElementById('groupInput');
   const quote = String(e.text || '').trim().slice(0, 300);
+  if (!inp) return;
   inp.value = '↩️ رداً على ' + displayName(e.by || '؟') + ': «' + quote + '»\n';
+  autoGrowGroupInput();
   inp.focus();
   try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (err) {}
   scrollGroupToBottom();
@@ -962,17 +966,22 @@ function msgShowForward() {
   const list = document.getElementById('msgForwardRooms');
   if (!box || !list) return;
   list.innerHTML = getRooms().map(r =>
-    '<button data-room-id="' + esc(r.id) + '" onclick="msgForwardTo(this.dataset.roomId)" class="glass rounded-xl px-3 py-2.5 text-sm font-bold w-full text-right">' +
+    '<button data-room-id="' + esc(r.id) + '" onclick="msgForwardTo(this.dataset.roomId)" class="glass rounded-xl px-3 text-sm font-bold w-full text-right" style="min-height:52px;padding-top:12px;padding-bottom:12px;touch-action:manipulation">' +
     roomIconHtml(r, 22) + ' ' + esc(r.name) + (r.id === curRoom ? ' <span class="text-[11px] text-violet-300/70">(الغرفة الحالية)</span>' : '') + '</button>').join('');
   box.classList.remove('hidden');
+  const ac = document.getElementById('msgMenuActions'); if (ac) ac.classList.add('hidden');
+  const sheet = document.getElementById('msgMenuSheet'); if (sheet) sheet.scrollTop = 0;
+  box.scrollIntoView({ block: 'start' });
 }
 async function msgForwardTo(roomId) {
   const e = msgMenuEntry; if (!e) return;
   const room = getRooms().find(r => r.id === roomId); if (!room) return;
   const text = '↪️ مُعاد توجيهها من ' + roomObj().name + ' · أصلها من ' + displayName(e.by || '؟') + ':\n' + (e.text || '');
-  closeMsgMenu();
+  const list = document.getElementById('msgForwardRooms');
+  if (list) list.querySelectorAll('button').forEach(b => { b.disabled = true; b.style.opacity = '.55'; });
   try {
-    await bridgePostTo(room.section, text, 'Yousef');
+    await bridgePostTo(room.section, text, 'Yousef', 'إعادة توجيه');
+    closeMsgMenu();
     logEvent('↪️ أُعيد توجيه رسالة إلى ' + room.name);
     alert('↪️ أُعيد توجيه الرسالة إلى «' + room.name + '» ✔');
     if (room.id === curRoom) loadGroup(true);
@@ -992,15 +1001,19 @@ function msgTogglePin() {
   const e = msgMenuEntry; if (!e) return;
   let pins = pinnedIds();
   pins = pins.indexOf(e.id) >= 0 ? pins.filter(x => x !== e.id) : pins.concat([e.id]);
+  const wasPinned = pins.indexOf(e.id) < 0;
   pinnedCache = pins.slice(-100); lsSet(LS_PINNED, pinnedCache);
   closeMsgMenu();
+  alert(wasPinned ? '📌 ثُبّتت الرسالة في الغرفة ✔' : '📌 أُلغي تثبيت الرسالة ✔');
   forceRenderGroup();
 }
 function msgEditResend() {
   const e = msgMenuEntry; if (!e) return;
   closeMsgMenu();
   const inp = document.getElementById('groupInput');
+  if (!inp) return;
   inp.value = e.text || '';
+  autoGrowGroupInput();
   inp.focus();
   scrollGroupToBottom();
   alert('✏️ عدّل النص في مربع الكتابة ثم أرسله — سيصل كرسالة مصحّحة جديدة (الجسر لا يعدّل الرسائل المرسلة).');
