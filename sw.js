@@ -1,5 +1,5 @@
 /* الحسابات المتعددة - مجلس الوكلاء — Service Worker */
-const CACHE_NAME = 'agents-council-v22'; // v2.15: أيقونة خاصة لكل وكيل (ميوز 1 بشعار الموقع، ميوز ٢ بنفسه بلون واضح، إنستنكت بأيقونة موقعه) + إعدادات ألوان الأيقونات
+const CACHE_NAME = 'agents-council-v23'; // v2.16: إصلاح تنسيق نص الفقاعات (dir=rtl + unicode-bidi plaintext + عزل المقاطع اللاتينية بـ bdi)
 const CORE = ['./', './index.html', './app.js', './tailwind.css', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {

@@ -43,7 +43,12 @@
   }
   .screen { display: none; }
   .screen.open { display: block; }
-  .bubble { max-width: 82%; padding: 10px 14px; border-radius: 18px; line-height: 1.7; word-break: break-word; }
+  /* v2.16: تنسيق نص الفقاعات — اتجاه عربي صريح مع عزل ثنائي
+     الاتجاه، فلا تختلط المقاطع اللاتينية (group-muse، روابط،
+     أسماء أقسام) بترتيب الجملة العربية ولا تنكسر المحاذاة */
+  .bubble { max-width: 82%; padding: 10px 14px; border-radius: 18px; line-height: 1.85; word-break: break-word; direction: rtl; unicode-bidi: plaintext; text-align: right; }
+  .bubble-text { direction: rtl; unicode-bidi: plaintext; text-align: right; line-height: 1.85; overflow-wrap: anywhere; }
+  .bubble bdi, .bubble-text bdi, .ltr-frag { unicode-bidi: isolate; direction: ltr; }
   .bubble-me { background: linear-gradient(135deg, rgba(245,196,81,.25), rgba(245,196,81,.12)); border: 1px solid rgba(245,196,81,.45); border-bottom-right-radius: 6px; }
   .bubble-other { background: rgba(255,255,255,.06); border: 1px solid rgba(139,92,246,.25); border-bottom-left-radius: 6px; }
   .mention { font-weight: 800; color: #F5C451; }
@@ -175,7 +180,7 @@
 
       <button onclick="lockApp()" class="w-full glass rounded-2xl p-3 mt-4 text-sm font-bold" style="color:#FCA5A5">🔒 قفل التطبيق</button>
 
-      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.15</div>
+      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.16</div>
     </aside>
   </div>
 

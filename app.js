@@ -1,5 +1,5 @@
 /* ============================================================
-   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.15
+   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.16
    Multi-account council: accounts, group chat (bridge), tasks, activity.
    v2.8 (إصلاح التعليق والبطء — بنمط مركز القيادة): طبقة بيانات واحدة
    بحلقة رئيسة موحّدة كل ٥ ثوانٍ، معالجة تزايدية بعلامة مائية (لا يُلمس
@@ -45,6 +45,10 @@
    وبجانب اسم مرسل كل رسالة وشكوى ومهمة. وفي القائمة الجانبية
    إعدادات أيقونات: كل حساب يختار لون أيقونته بنفسه من لوحة
    ألوان أو يعيدها للافتراضي، ويُحفظ اختياره على الجهاز.
+   v2.16: إصلاح تنسيق نص الفقاعات (لقطة المدير): الفقاعة ونصها
+   dir=rtl مع unicode-bidi: plaintext ومحاذاة يمين وارتفاع سطر
+   مريح، والمقاطع اللاتينية (group-muse، روابط، أسماء أقسام)
+   تُعزل داخل <bdi> فلا تعيد ترتيب الجملة العربية حولها.
    ============================================================ */
 
 const BRIDGE_BASE = 'https://studio-bridge.jalyazidiie.workers.dev';
@@ -849,8 +853,15 @@ function mergeEntriesIntoCache(newEntries, key) {
   // النص الكامل يأتي من الجسر، والملفات نفسها في زر «الملفات».
   lsSet(key, merged.slice(-80).map(slimCacheEntry));
 }
+/* v2.16: عزل المقاطع اللاتينية داخل <bdi> بعد الهروب — بدون العزل
+   يعيد محرك ثنائي الاتجاه ترتيب العربية حول كلمات مثل group-muse
+   والروابط فتنكسر الجملة والمحاذاة. يعمل على نص مهروب أصلاً. */
+function isolateLatin(escaped) {
+  return String(escaped).replace(/(?:https?:\/\/|www\.)[^\s<]+|[A-Za-z0-9]+(?:[._\-][A-Za-z0-9]+)*/g,
+    m => '<bdi class="ltr-frag">' + m + '</bdi>');
+}
 function highlightMentions(text) {
-  let out = esc(text);
+  let out = isolateLatin(esc(text));
   getAccounts().forEach(a => {
     const name = esc(a.name);
     out = out.split('@' + name).join('<span class="mention">@' + name + '</span>');
@@ -871,7 +882,7 @@ function bubbleHtml(e) {
   const mine = e.by === 'Yousef';
   const color = accountColor(e.by);
   return '<div class="msg-row flex ' + (mine ? 'justify-start' : 'justify-end') + '">' +
-    '<div class="bubble ' + (mine ? 'bubble-me' : 'bubble-other') + '" data-msg-id="' + esc(e.id) + '" oncontextmenu="openMsgMenu(this.dataset.msgId);return false;">' +
+    '<div dir="rtl" class="bubble ' + (mine ? 'bubble-me' : 'bubble-other') + '" data-msg-id="' + esc(e.id) + '" oncontextmenu="openMsgMenu(this.dataset.msgId);return false;">' +
       '<div class="flex items-center gap-2 mb-1">' +
         agentIconHtml(e.by, 26) +
         '<span class="text-[11px] font-extrabold flex-1" style="color:' + esc(color) + '">' + esc(by) +
@@ -890,8 +901,8 @@ const BUBBLE_COLLAPSE_AT = 700, BUBBLE_PREVIEW_CHARS = 320; // v2.14: معاين
 function bubbleTextHtml(e) {
   const t = String(e.text || '');
   if (t.length <= BUBBLE_COLLAPSE_AT)
-    return '<div class="text-sm whitespace-pre-wrap">' + highlightMentions(t) + '</div>';
-  return '<div class="text-sm whitespace-pre-wrap" id="bt-' + esc(e.id) + '">' +
+    return '<div dir="rtl" class="bubble-text text-sm whitespace-pre-wrap">' + highlightMentions(t) + '</div>';
+  return '<div dir="rtl" class="bubble-text text-sm whitespace-pre-wrap" id="bt-' + esc(e.id) + '">' +
     highlightMentions(t.slice(0, BUBBLE_PREVIEW_CHARS)) + '…' +
     '<button data-msg-id="' + esc(e.id) + '" onclick="toggleBubbleFull(this)" class="block mt-2 glass rounded-lg px-3 py-1.5 text-xs font-bold">📄 عرض الرسالة كاملة (' + t.length.toLocaleString('ar-EG') + ' حرف)</button></div>';
 }
@@ -1353,7 +1364,7 @@ function renderHomeFeed(entries) {
   if (sig !== lastHomeSig) {
     lastHomeSig = sig;
     feed.innerHTML = latest.length
-      ? latest.map(e => '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold flex items-center gap-1.5" style="color:' + esc(accountColor(e.by || '')) + '">' + agentIconHtml(e.by, 22) + esc(displayName(e.by || '؟')) + ' <span class="text-violet-300/50 font-normal">· ' + fmtAgo(entryTs(e)) + '</span></div><div class="text-sm mt-0.5 whitespace-pre-wrap">' + highlightMentions(e.text || '') + '</div></div>').join('')
+      ? latest.map(e => '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold flex items-center gap-1.5" style="color:' + esc(accountColor(e.by || '')) + '">' + agentIconHtml(e.by, 22) + esc(displayName(e.by || '؟')) + ' <span class="text-violet-300/50 font-normal">· ' + fmtAgo(entryTs(e)) + '</span></div><div dir="rtl" class="bubble-text text-sm mt-0.5 whitespace-pre-wrap">' + highlightMentions(e.text || '') + '</div></div>').join('')
       : '<div class="glass rounded-2xl p-4 text-center text-sm text-violet-200/70">لا نشاط بعد في الدردشة الجماعية.</div>';
   }
   refreshHomeStatsOnly(entries);
@@ -1383,7 +1394,7 @@ async function renderActivity() {
   const sig = entries.length + '|' + (entries.length ? entries[entries.length - 1].id : '') + '|' + log.length + '|' + (log.length ? log[0].id : '');
   if (sig === lastActivitySig) return;
   lastActivitySig = sig;
-  const chatItems = entries.map(e => ({ ts: entryTs(e), html: '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold flex items-center gap-1.5" style="color:' + esc(accountColor(e.by || '')) + '">' + agentIconHtml(e.by, 22) + esc(displayName(e.by || '؟')) + ' <span class="text-violet-300/50 font-normal">· ' + fmtTime(entryTs(e)) + '</span></div><div class="text-sm mt-0.5 whitespace-pre-wrap">' + highlightMentions(e.text || '') + '</div></div>' }));
+  const chatItems = entries.map(e => ({ ts: entryTs(e), html: '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold flex items-center gap-1.5" style="color:' + esc(accountColor(e.by || '')) + '">' + agentIconHtml(e.by, 22) + esc(displayName(e.by || '؟')) + ' <span class="text-violet-300/50 font-normal">· ' + fmtTime(entryTs(e)) + '</span></div><div dir="rtl" class="bubble-text text-sm mt-0.5 whitespace-pre-wrap">' + highlightMentions(e.text || '') + '</div></div>' }));
   const logItems = log.map(l => ({ ts: l.ts, html: '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold text-cyan-300">⚙️ حدث محلي <span class="text-violet-300/50 font-normal">· ' + fmtTime(l.ts) + '</span></div><div class="text-sm mt-0.5">' + esc(l.text) + '</div></div>' }));
   const all = chatItems.concat(logItems).sort((a, b) => b.ts - a.ts).slice(0, 80);
   document.getElementById('activityFeed').innerHTML = all.length
@@ -1447,7 +1458,7 @@ async function loadToolsComplaints() {
     box.innerHTML = list.map(e => {
       const who = agentIconHtml(e.by, 22) + '<span>' + esc(e.by === 'Yousef' ? 'أنت' : displayName(e.by)) + '</span>';
       const mine = e.by === 'Yousef';
-      return '<div class="rounded-xl px-3 py-2 text-[12px] leading-relaxed ' + (mine ? 'bg-white/5 border border-white/10' : 'bg-violet-500/10 border border-violet-400/25') + '"><div class="text-[10px] text-violet-300/60 mb-0.5 flex items-center gap-1.5">' + who + '</div>' + escHtml(e.text || '') + '</div>';
+      return '<div dir="rtl" class="bubble-text rounded-xl px-3 py-2 text-[12px] ' + (mine ? 'bg-white/5 border border-white/10' : 'bg-violet-500/10 border border-violet-400/25') + '"><div class="text-[10px] text-violet-300/60 mb-0.5 flex items-center gap-1.5">' + who + '</div>' + isolateLatin(escHtml(e.text || '')) + '</div>';
     }).join('');
   } catch (err) {
     box.innerHTML = '<div class="text-[11px] text-rose-300/70">تعذّر تحميل الشكاوى — تحقق من الاتصال</div>';
@@ -1466,7 +1477,7 @@ async function sendToolsComplaint() {
   if (box) {
     const echo = document.createElement('div');
     echo.className = 'rounded-xl px-3 py-2 text-[12px] leading-relaxed bg-white/5 border border-white/10 opacity-70';
-    echo.innerHTML = '<div class="text-[10px] text-violet-300/60 mb-0.5">👤 أنت · جارٍ الإرسال…</div>' + escHtml(full);
+    echo.innerHTML = '<div class="text-[10px] text-violet-300/60 mb-0.5">👤 أنت · جارٍ الإرسال…</div>' + isolateLatin(escHtml(full));
     box.appendChild(echo);
     box.scrollTop = box.scrollHeight;
   }
