@@ -34,10 +34,10 @@
   .nav-btn.active { color: #fff; }
   .nav-btn.active .nav-ico { filter: drop-shadow(0 0 6px rgba(139,92,246,.9)); }
   .center-btn {
-    width: 60px; height: 60px; border-radius: 9999px;
+    width: 54px; height: 54px; border-radius: 9999px;
     background: linear-gradient(135deg, #8B5CF6, #22D3EE);
-    box-shadow: 0 3px 12px rgba(139,92,246,.45), 0 0 0 5px #170b29;
-    transform: translateY(-16px);
+    box-shadow: 0 3px 12px rgba(139,92,246,.45), 0 0 0 4px #170b29;
+    transform: translateY(-10px);
     display: flex; align-items: center; justify-content: center;
     font-size: 26px; color: #fff;
   }
@@ -56,7 +56,7 @@
      الآن: الحاوية isolate فقط باتجاه التطبيق (RTL)، والمتن
      بلا direction في CSS فيحكمه dir=auto مع plaintext
      و text-align:start، والاسم/الوقت وحدات معزولة مستقلة. */
-  .bubble { max-width: 82%; padding: 10px 14px; border-radius: 18px; line-height: 1.85; word-break: break-word; direction: rtl; unicode-bidi: isolate; text-align: start; }
+  .bubble { max-width: 85%; padding: 8px 12px; border-radius: 18px; line-height: 1.85; word-break: break-word; direction: rtl; unicode-bidi: isolate; text-align: start; }
   .bubble-text { unicode-bidi: plaintext; text-align: start; line-height: 1.85; overflow-wrap: anywhere; }
   .bidi-auto { unicode-bidi: plaintext; text-align: start; }
   .bidi-isolate, .bidi-token, .msg-author, .msg-time, .pinned-item { unicode-bidi: isolate; }
@@ -66,8 +66,8 @@
   .bubble-other { background: rgba(255,255,255,.06); border: 1px solid rgba(139,92,246,.25); border-bottom-left-radius: 6px; }
   .mention { font-weight: 800; color: #F5C451; }
   /* v2.18: أزرار إجراءات أسفل كل فقاعة (مثل مركز القيادة) */
-  .msg-actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; padding-top:8px; border-top:1px solid rgba(139,92,246,.25); direction:rtl; }
-  .msg-act-btn { min-height:40px; padding:6px 10px; border-radius:10px; font-size:12px; font-weight:700; color:#EDE9FE; background:rgba(35,18,58,.92); border:1px solid rgba(139,92,246,.35); touch-action:manipulation; -webkit-tap-highlight-color:transparent; cursor:pointer; }
+  .msg-actions { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; padding-top:6px; border-top:1px solid rgba(139,92,246,.25); direction:rtl; }
+  .msg-act-btn { min-height:28px; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; line-height:1.5; color:#EDE9FE; background:rgba(35,18,58,.92); border:1px solid rgba(139,92,246,.35); touch-action:manipulation; -webkit-tap-highlight-color:transparent; cursor:pointer; }
   .msg-act-btn:active { background:rgba(139,92,246,.45); }
   .dot { width: 10px; height: 10px; border-radius: 9999px; display: inline-block; }
   /* v2.15: أيقونة خاصة لكل وكيل */
@@ -203,7 +203,7 @@
 
       <button onclick="lockApp()" class="w-full glass rounded-2xl p-3 mt-4 text-sm font-bold" style="color:#FCA5A5">🔒 قفل التطبيق</button>
 
-      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.21</div>
+      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.22</div>
     </aside>
   </div>
 
@@ -288,8 +288,8 @@
       <div id="groupConnStatus" class="text-[11px] text-amber-300/90 mb-2 px-1 leading-5"></div>
       <div id="pinnedBar" class="hidden glass rounded-2xl px-3 py-2 mb-3 text-[12px] leading-6"></div>
       <div id="groupMsgs" class="space-y-3 pb-2 min-h-[40vh]"></div>
-      <button id="newMsgsBtn" onclick="scrollGroupToBottom()" class="hidden fixed bottom-28 left-1/2 -translate-x-1/2 z-30 aurora-bg text-white text-xs font-bold rounded-full px-4 py-2 shadow-lg">↓ رسائل جديدة</button>
-      <div class="sticky bottom-24 glass rounded-2xl p-2 flex gap-2 items-end">
+      <button id="newMsgsBtn" onclick="scrollGroupToBottom()" class="hidden fixed left-1/2 -translate-x-1/2 z-30 aurora-bg" style="bottom:164px" text-white text-xs font-bold rounded-full px-4 py-2 shadow-lg">↓ رسائل جديدة</button>
+      <div class="sticky rounded-2xl p-2 flex gap-2 items-end" style="bottom:92px;z-index:25;background:rgba(18,8,31,.98);border:1px solid rgba(139,92,246,.35);box-shadow:0 -6px 18px rgba(0,0,0,.35)">
         <textarea id="groupInput" rows="1" placeholder="اكتب رسالتك… استخدم @الاسم لاستدعاء حساب" autocomplete="off" autocapitalize="sentences" class="flex-1 bg-white/5 border border-violet-400/25 rounded-xl px-3 py-2 resize-none" style="font-size:16px;line-height:1.5;max-height:112px;overflow-y:hidden"></textarea>
         <button onclick="sendGroup()" class="aurora-bg text-white font-bold rounded-xl px-4 py-2 text-sm shrink-0">إرسال ➤</button>
       </div>

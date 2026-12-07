@@ -955,10 +955,10 @@ function msgActionsHtml(e, mine) {
     '" onclick="msgBubbleAction(this.dataset.msgId,this.dataset.act)" class="msg-act-btn" aria-label="' + label + '">' + label + '</button>';
   return '<div dir="rtl" class="msg-actions">' +
     b('reply', '↩️ رد') +
-    b('forward', '↪️ إعادة توجيه') +
+    b('forward', '↪️ توجيه') +
     b('copy', '📋 نسخ') +
     b('share', '📤 مشاركة') +
-    b('pin', isPinnedMsg(e.id) ? '📌 إلغاء التثبيت' : '📌 تثبيت') +
+    b('pin', isPinnedMsg(e.id) ? '📌 مثبتة' : '📌 تثبيت') +
     (mine ? b('edit', '✏️ تعديل') : '') +
     b('hide', '🗑 إخفاء') +
     '</div>';
