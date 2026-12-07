@@ -582,7 +582,7 @@ function editTask(id) {
   const bar = document.getElementById('taskEditBar'); if (bar) bar.classList.remove('hidden');
   autoGrowTaskTitle();
   titleEl.focus();
-  window.scrollTo(0, 0);
+  scrollMainTop();
 }
 function cancelTaskEdit() {
   editingTaskId = null;
@@ -1327,10 +1327,11 @@ async function masterTick() {
    ننزل تلقائياً إن كان المستخدم قريباً من الأسفل، وإلا نُظهر زر
    «↓ رسائل جديدة» بدل إبقائه بلا خبر. */
 function nearBottom() {
-  try { return (document.body.scrollHeight - window.scrollY - window.innerHeight) < 700; } catch (e) { return true; }
+  try { const el = document.getElementById('groupMsgs'); if (!el) return true; return (el.scrollHeight - el.scrollTop - el.clientHeight) < 700; } catch (e) { return true; }
 }
+function scrollMainTop() { try { const ms = document.getElementById('mainScroll'); if (ms) ms.scrollTo(0, 0); } catch (e) {} }
 function scrollGroupToBottom() {
-  try { window.scrollTo(0, document.body.scrollHeight); } catch (e) {}
+  try { const el = document.getElementById('groupMsgs'); if (el) el.scrollTop = el.scrollHeight; } catch (e) {}
   const b = document.getElementById('newMsgsBtn'); if (b) b.classList.add('hidden');
 }
 function showNewMsgsBtn() { const b = document.getElementById('newMsgsBtn'); if (b) b.classList.remove('hidden'); }
@@ -1692,7 +1693,7 @@ function switchScreen(name) {
     renderRooms();
     loadGroup(true); // v2.7: النزول إلى أحدث رسالة عند فتح الدردشة — لا إلى أعلاها
   }
-  if (name !== 'group') window.scrollTo(0, 0); // v2.7: شاشة الدردشة تستثنى — تمريرها بيد loadGroup
+  if (name !== 'group') scrollMainTop(); // v2.7: شاشة الدردشة تستثنى — تمريرها بيد loadGroup
 }
 function go(name) { toggleDrawer(false); switchScreen(name); }
 function toggleDrawer(open) {

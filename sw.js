@@ -1,5 +1,5 @@
 /* الحسابات المتعددة - مجلس الوكلاء — Service Worker */
-const CACHE_NAME = 'agents-council-v29'; // v2.22: إصلاح تداخل شاشة الدردشة — أزرار إجراءات مدمجة وملصق كتابة ثابت فوق الشريط (v2.20: إشعارات FCM الفورية — عامل خدمة FCM مستقل يُسجَّل من التطبيق، لا من هنا)
+const CACHE_NAME = 'agents-council-v30'; // v2.22: إصلاح تداخل شاشة الدردشة — أزرار إجراءات مدمجة وملصق كتابة ثابت فوق الشريط (v2.20: إشعارات FCM الفورية — عامل خدمة FCM مستقل يُسجَّل من التطبيق، لا من هنا)
 const CORE = ['./', './index.html', './app.js', './tailwind.css', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
