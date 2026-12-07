@@ -22,7 +22,18 @@
   }
   /* v2.14: أُلغي content-visibility — تقدير ارتفاعه الخاطئ كان يجعل
      الصفحة تقفز وتعيد التخطيط عند فتح لوحة المفاتيح فيعلق الإدخال */
-  .msg-row { }
+  .msg-row { width: 100%; max-width: 100%; }
+  #screen-group { margin: 0 -10px; }
+  .msg-actions { gap: 3px; margin-top: 4px; padding-top: 4px; }
+  .msg-act-btn { min-height: 22px; padding: 0 6px; font-size: 9.5px; }
+  /* v2.25: درع ضد الانزلاق الأفقي — لا عنصر يتجاوز عرض الشاشة أبداً */
+  html, body { overflow-x: clip; overscroll-behavior-y: none; }
+  .ptr-spin { animation: ptrspin .7s linear infinite; }
+  @keyframes ptrspin { to { transform: translate(-50%, 14px) rotate(360deg); } }
+  #mainScroll, #groupMsgs { overflow-x: clip; }
+  .msg-row > * { min-width: 0; }
+  .bubble { min-width: 0; }
+  .bubble img, #groupMsgs img { max-width: 100%; height: auto; }
   textarea, button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   .aurora-text {
     background: linear-gradient(90deg, #8B5CF6, #22D3EE);
@@ -57,7 +68,7 @@
      الآن: الحاوية isolate فقط باتجاه التطبيق (RTL)، والمتن
      بلا direction في CSS فيحكمه dir=auto مع plaintext
      و text-align:start، والاسم/الوقت وحدات معزولة مستقلة. */
-  .bubble { max-width: 85%; padding: 8px 12px; border-radius: 18px; line-height: 1.85; word-break: break-word; direction: rtl; unicode-bidi: isolate; text-align: start; }
+  .bubble { max-width: 88%; padding: 6px 9px; border-radius: 14px; line-height: 1.5; word-break: break-word; direction: rtl; unicode-bidi: isolate; text-align: start; }
   .bubble-text { unicode-bidi: plaintext; text-align: start; line-height: 1.85; overflow-wrap: anywhere; }
   .bidi-auto { unicode-bidi: plaintext; text-align: start; }
   .bidi-isolate, .bidi-token, .msg-author, .msg-time, .pinned-item { unicode-bidi: isolate; }
@@ -147,6 +158,7 @@
   </div>
 
   <!-- ===== Header ===== -->
+  <div id="ptrBar" style="position:fixed;top:0;left:50%;transform:translate(-50%,-56px);opacity:0;z-index:80;width:42px;height:42px;border-radius:9999px;background:rgba(30,16,54,.95);border:1px solid rgba(139,92,246,.5);display:flex;align-items:center;justify-content:center;font-size:22px;color:#22d3ee;transition:opacity .15s;pointer-events:none">&#8635;</div>
   <header class="relative z-30 shrink-0 glass border-x-0 border-t-0 px-4 py-3 flex items-center justify-between">
     <div class="flex items-center gap-2">
       <span class="text-2xl">🏛️</span>
@@ -204,7 +216,7 @@
 
       <button onclick="lockApp()" class="w-full glass rounded-2xl p-3 mt-4 text-sm font-bold" style="color:#FCA5A5">🔒 قفل التطبيق</button>
 
-      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.23</div>
+      <div class="text-center text-[11px] text-violet-300/50 mt-6">الحسابات المتعددة - مجلس الوكلاء · الإصدار 2.29</div>
     </aside>
   </div>
 
@@ -272,27 +284,28 @@
 
     <!-- GROUP CHAT -->
     <section id="screen-group" class="screen relative">
-      <div id="roomChips" class="flex gap-2 mb-3 flex-wrap" style="flex:none;background:rgba(18,8,31,.97);padding:8px 4px;border-radius:14px"></div>
-      <div class="glass rounded-2xl p-3 mb-3 flex items-center justify-between">
-        <div>
-          <div class="font-extrabold" id="groupRoomTitle">💬 الدردشة الجماعية</div>
-          <div class="text-[11px] text-violet-200/75" id="groupRoomSub">المدير يحدد من ينضم إلى هذه الدردشة</div>
+      <div style="flex:none;margin-bottom:3px;background:rgba(245,158,11,.10);border:1px solid rgba(245,158,11,.45);border-radius:8px;padding:3px 7px;font-size:9px;line-height:1.35;color:#e7e5e4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b style="color:#fcd34d">📌 قواعد الدردشة الثابتة:</b> لا يردّ أي وكيل إلا إذا وُجّه إليه سؤال أو ذُكر اسمه صراحة — عدا ذلك يقرأ فقط. لا سلاسل «تم الاستلام». الجماعية للكل، وغرفة كل عائلة قراءة فقط لغير عائلتها. (ميوز 1، ميوز ٢، إنستنكت، غروك)</div>
+    <div id="roomChips" class="flex gap-1 mb-1 flex-wrap" style="flex:none;background:rgba(18,8,31,.97);padding:2px;border-radius:8px"></div>
+      <div class="glass rounded-lg px-1.5 py-1 mb-1 flex items-center justify-between" style="flex:none;flex-wrap:wrap;row-gap:2px">
+        <div style="min-width:0">
+          <div class="font-extrabold text-[11px]" id="groupRoomTitle">💬 الدردشة الجماعية</div>
+          <div class="text-[8.5px] leading-[1.15] text-violet-200/75" id="groupRoomSub">المدير يحدد من ينضم إلى هذه الدردشة</div>
         </div>
-        <div class="flex gap-2 shrink-0">
-          <button onclick="openSectionComplaints('group')" class="glass rounded-lg px-2.5 py-1.5 text-xs font-bold" aria-label="شكاوى قسم الدردشة">📮 شكاوى</button>
-          <button onclick="openActivePanel()" class="glass rounded-lg px-2.5 py-1.5 text-xs">🟢 نشطون <span id="activeCount"></span></button>
-          <button onclick="toggleFilesPanel(true)" class="glass rounded-lg px-2.5 py-1.5 text-xs">📁 الملفات (٢٤)</button>
-          <button onclick="toggleRoomsPanel(true)" class="glass rounded-lg px-2.5 py-1.5 text-xs">🚪 الغرف</button>
-          <button onclick="loadGroup(true)" class="text-xs text-cyan-300">↻ تحديث</button>
+        <div class="flex gap-1 flex-wrap">
+          <button onclick="openSectionComplaints('group')" class="glass rounded-md px-1 py-0 text-[9px] font-bold" aria-label="شكاوى قسم الدردشة">📮 شكاوى</button>
+          <button onclick="openActivePanel()" class="glass rounded-md px-1 py-0 text-[9px]">🟢 نشطون <span id="activeCount"></span></button>
+          <button onclick="toggleFilesPanel(true)" class="glass rounded-md px-1 py-0 text-[9px]">📁 الملفات (٢٤)</button>
+          <button onclick="toggleRoomsPanel(true)" class="glass rounded-md px-1 py-0 text-[9px]">🚪 الغرف</button>
+          <button onclick="loadGroup(true)" class="text-[9px] text-cyan-300">↻ تحديث</button>
         </div>
       </div>
-      <div id="groupConnStatus" class="text-[11px] text-amber-300/90 mb-2 px-1 leading-5"></div>
-      <div id="pinnedBar" class="hidden glass rounded-2xl px-3 py-2 mb-3 text-[12px] leading-6"></div>
-      <div id="groupMsgs" class="space-y-3 pb-2" style="flex:1;overflow-y:auto;min-height:0"></div>
-      <button id="newMsgsBtn" onclick="scrollGroupToBottom()" class="hidden absolute left-1/2 -translate-x-1/2 z-30 aurora-bg" style="bottom:86px" text-white text-xs font-bold rounded-full px-4 py-2 shadow-lg">↓ رسائل جديدة</button>
-      <div class="rounded-2xl p-2 flex gap-2 items-end" style="flex:none;margin-top:8px;background:rgba(18,8,31,.98);border:1px solid rgba(139,92,246,.35)">
-        <textarea id="groupInput" rows="1" placeholder="اكتب رسالتك… استخدم @الاسم لاستدعاء حساب" autocomplete="off" autocapitalize="sentences" class="flex-1 bg-white/5 border border-violet-400/25 rounded-xl px-3 py-2 resize-none" style="font-size:16px;line-height:1.5;max-height:112px;overflow-y:hidden"></textarea>
-        <button onclick="sendGroup()" class="aurora-bg text-white font-bold rounded-xl px-4 py-2 text-sm shrink-0">إرسال ➤</button>
+      <div id="groupConnStatus" class="text-[9px] text-amber-300/90 mb-0.5 px-1 leading-3"></div>
+      <div id="pinnedBar" class="hidden glass rounded-lg px-2 py-0.5 mb-1 text-[10px] leading-3" style="flex:none"></div>
+      <div id="groupMsgs" class="space-y-2 pb-1" style="flex:1;overflow-y:auto;min-height:0"></div>
+      <button id="newMsgsBtn" onclick="scrollGroupToBottom()" class="hidden absolute left-1/2 -translate-x-1/2 z-30 aurora-bg" style="bottom:118px" text-white text-xs font-bold rounded-full px-4 py-2 shadow-lg">↓ رسائل جديدة</button>
+      <div class="rounded-xl p-1.5 flex gap-1.5 items-end" style="flex:none;margin-top:4px;background:rgba(18,8,31,.98);border:1px solid rgba(139,92,246,.35)">
+        <textarea id="groupInput" rows="1" placeholder="اكتب رسالتك… استخدم @الاسم لاستدعاء حساب" autocomplete="off" autocapitalize="sentences" class="flex-1 bg-white/5 border border-violet-400/25 rounded-xl px-2.5 py-1.5 resize-none" style="font-size:16px;line-height:1.35;max-height:112px;overflow-y:hidden;min-width:0"></textarea>
+        <button onclick="sendGroup()" class="aurora-bg text-white font-bold rounded-xl px-3 py-1.5 text-xs shrink-0">إرسال ➤</button>
       </div>
     </section>
 
@@ -402,7 +415,7 @@
 
   <!-- ===== Bottom nav ===== -->
   <nav class="relative z-30 shrink-0" style="background:rgba(18,8,31,.97);border-top:1px solid rgba(139,92,246,.3)">
-    <div class="max-w-3xl mx-auto grid grid-cols-5 items-end px-2 pt-2 pb-3">
+    <div class="max-w-3xl mx-auto grid grid-cols-5 items-end px-2 pt-2" style="padding-bottom:calc(48px + env(safe-area-inset-bottom, 0px))">
       <button class="nav-btn flex flex-col items-center gap-1 text-[11px]" data-nav="home" onclick="go('home')"><span class="nav-ico text-xl">🏠</span>الرئيسية</button>
       <button class="nav-btn flex flex-col items-center gap-1 text-[11px]" data-nav="accounts" onclick="go('accounts')"><span class="nav-ico text-xl">👥</span>الحسابات</button>
       <button class="nav-btn flex flex-col items-center gap-1 text-[11px]" data-nav="group" onclick="go('group')">

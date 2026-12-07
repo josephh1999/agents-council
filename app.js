@@ -173,7 +173,7 @@ function renderRooms() {
   lastRoomsSig = sig;
   const chips = document.getElementById('roomChips');
   if (chips) chips.innerHTML = rooms.map(r =>
-    '<button onclick="setRoom(\'' + r.id + '\')" class="rounded-xl px-3 py-2 text-xs font-bold flex items-center gap-1.5 ' + (r.id === curRoom ? 'aurora-bg text-white' : 'glass') + '">' + roomIconHtml(r, 20) + esc(r.name) + '</button>').join('');
+    '<button onclick="setRoom(\'' + r.id + '\')" class="rounded-md px-1.5 py-0.5 text-[9.5px] font-bold flex items-center gap-0.5 ' + (r.id === curRoom ? 'aurora-bg text-white' : 'glass') + '">' + roomIconHtml(r, 12) + esc(r.name) + '</button>').join('');
   const list = document.getElementById('roomsList');
   if (list) list.innerHTML = rooms.map(r =>
     '<div class="glass rounded-2xl p-3 w-full text-right">' +
@@ -182,7 +182,7 @@ function renderRooms() {
       '<div class="text-[11px] text-violet-300/75 mt-1 leading-5">' + esc(r.desc) + '</div></button>' +
       (r.custom ? '<button onclick="deleteCustomRoom(\'' + r.id + '\')" class="text-[11px] mt-1" style="color:#FCA5A5">🗑 حذف هذه الغرفة</button>' : '') +
     '</div>').join('');
-  const t = document.getElementById('groupRoomTitle'); if (t) t.innerHTML = '<span class="flex items-center gap-1.5">' + roomIconHtml(roomObj(), 24) + '<bdi class="bidi-isolate">' + esc(roomObj().name) + '</bdi></span>';
+  const t = document.getElementById('groupRoomTitle'); if (t) t.innerHTML = '<span class="flex items-center gap-1.5">' + roomIconHtml(roomObj(), 16) + '<bdi class="bidi-isolate">' + esc(roomObj().name) + '</bdi></span>';
   const s = document.getElementById('groupRoomSub'); if (s) s.textContent = roomObj().desc + ' · المدير يحدد من ينضم';
 }
 let roomBackStack = curRoom !== 'general' ? ['general'] : [];
@@ -1331,7 +1331,14 @@ function nearBottom() {
 }
 function scrollMainTop() { try { const ms = document.getElementById('mainScroll'); if (ms) ms.scrollTo(0, 0); } catch (e) {} }
 function scrollGroupToBottom() {
-  try { const el = document.getElementById('groupMsgs'); if (el) el.scrollTop = el.scrollHeight; } catch (e) {}
+  try {
+    const el = document.getElementById('groupMsgs'); if (!el) return;
+    const go = () => { try { el.scrollTop = el.scrollHeight; } catch (e) {} };
+    go();
+    requestAnimationFrame(go);
+    requestAnimationFrame(() => requestAnimationFrame(go));
+    setTimeout(go, 120); setTimeout(go, 400); setTimeout(go, 900);
+  } catch (e) {}
   const b = document.getElementById('newMsgsBtn'); if (b) b.classList.add('hidden');
 }
 function showNewMsgsBtn() { const b = document.getElementById('newMsgsBtn'); if (b) b.classList.remove('hidden'); }
@@ -2150,3 +2157,51 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { bridgeReprobePrimary(); masterTick(); }
 });
 window.addEventListener('focus', bridgeReprobePrimary);
+
+/* v2.27: السحب للتحديث — اسحب من أعلى الشاشة إلى أسفل فيظهر سهم التحديث،
+   وعند الإفلات فوق العتبة يُعاد تحميل التطبيق على أحدث إصدار. */
+(function initPTR() {
+  let startY = 0, pulling = false, dy = 0;
+  function scroller() {
+    const g = document.getElementById('screen-group');
+    if (g && g.classList.contains('open')) return document.getElementById('groupMsgs');
+    return document.getElementById('mainScroll');
+  }
+  document.addEventListener('touchstart', function (e) {
+    if (document.body.classList.contains('locked')) { pulling = false; return; }
+    const dw = document.getElementById('drawerWrap');
+    if (dw && !dw.classList.contains('hidden')) { pulling = false; return; }
+    const sc = scroller();
+    if (sc && sc.scrollTop <= 0 && e.touches.length === 1) { startY = e.touches[0].clientY; pulling = true; dy = 0; }
+    else pulling = false;
+  }, { passive: true });
+  document.addEventListener('touchmove', function (e) {
+    if (!pulling) return;
+    dy = e.touches[0].clientY - startY;
+    const b = document.getElementById('ptrBar'); if (!b) return;
+    if (dy > 8) {
+      const d = Math.min(dy, 110);
+      b.style.opacity = '1';
+      b.style.transform = 'translate(-50%, ' + (d - 56) + 'px) rotate(' + Math.round(d * 2.4) + 'deg)';
+      if (e.cancelable) e.preventDefault();
+    }
+  }, { passive: false });
+  document.addEventListener('touchend', function () {
+    if (!pulling) return; pulling = false;
+    const b = document.getElementById('ptrBar');
+    if (dy > 80 && b) {
+      b.classList.add('ptr-spin');
+      setTimeout(function () {
+        try {
+          if (navigator.serviceWorker) {
+            navigator.serviceWorker.getRegistrations()
+              .then(function (rs) { return Promise.all(rs.map(function (r) { return r.update().catch(function () {}); })); })
+              .finally(function () { location.reload(); });
+          } else location.reload();
+        } catch (e) { location.reload(); }
+        setTimeout(function () { location.reload(); }, 1800);
+      }, 450);
+    } else if (b) { b.style.opacity = '0'; b.style.transform = 'translate(-50%, -56px)'; }
+    dy = 0;
+  });
+})();
