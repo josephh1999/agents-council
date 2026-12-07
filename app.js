@@ -1,5 +1,5 @@
 /* ============================================================
-   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.20
+   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.21
    Multi-account council: accounts, group chat (bridge), tasks, activity.
    v2.8 (إصلاح التعليق والبطء — بنمط مركز القيادة): طبقة بيانات واحدة
    بحلقة رئيسة موحّدة كل ٥ ثوانٍ، معالجة تزايدية بعلامة مائية (لا يُلمس
@@ -60,6 +60,21 @@
    في القائمة الجانبية، ليصله إشعار FCM فوري حتى والتطبيق مغلق.
    مكتبتا Firebase تُحمَّلان كسولاً عند الحاجة فقط، وعامل خدمة
    FCM مستقل بنطاقه الخاص بجانب sw.js دون تعارض.
+   v2.21: إصلاح جذري لاتجاه النص (لقطة المدير — أسماء مثل «ميوز 1»
+   و«ميوز ٢» والأوقات كانت تنقلب داخل الفقاعات رغم إصلاح v2.16).
+   الأسباب: (١) unicode-bidi: plaintext على حاوية الفقاعة نفسها
+   فتسرّب اتجاه أول حرف قوي من متن الرسالة إلى الترويسة والأزرار،
+   (٢) isolateLatin كانت تفتّت كل مقطع أبجدي/رقمي وحده وتفرض
+   عليه direction:ltr فتنفصل الأرقام عن أسمائها العربية، ولا
+   تلمس الأرقام العربية المشرقية أصلاً، (٣) الاسم والوقت في
+   الترويسة نص واحد بلا عزل فيعيد أحدهما ترتيب الآخر،
+   (٤) direction:rtl في CSS كانت تلغي دلالة dir=auto.
+   الإصلاح: الحاوية isolate فقط، ومتن الفقاعة dir=auto +
+   plaintext + text-align:start، والاسم والوقت وحدتا <bdi>
+   منفصلتان في كل مكان (فقاعة، رئيسية، نشاط، مهام، مثبتة،
+   معاينة، شكاوى)، و isolateLatin بتمريرة واحدة: عبارة لاتينية
+   كاملة وحدةً واحدة، و«كلمة عربية + رقم» وحدة <bdi> واحدة
+   باتجاه تلقائي (بلا فرض LTR)، وحماية للوسوم والكيانات.
    ============================================================ */
 
 const BRIDGE_BASE = 'https://studio-bridge.jalyazidiie.workers.dev';
@@ -167,7 +182,7 @@ function renderRooms() {
       '<div class="text-[11px] text-violet-300/75 mt-1 leading-5">' + esc(r.desc) + '</div></button>' +
       (r.custom ? '<button onclick="deleteCustomRoom(\'' + r.id + '\')" class="text-[11px] mt-1" style="color:#FCA5A5">🗑 حذف هذه الغرفة</button>' : '') +
     '</div>').join('');
-  const t = document.getElementById('groupRoomTitle'); if (t) t.innerHTML = '<span class="flex items-center gap-1.5">' + roomIconHtml(roomObj(), 24) + esc(roomObj().name) + '</span>';
+  const t = document.getElementById('groupRoomTitle'); if (t) t.innerHTML = '<span class="flex items-center gap-1.5">' + roomIconHtml(roomObj(), 24) + '<bdi class="bidi-isolate">' + esc(roomObj().name) + '</bdi></span>';
   const s = document.getElementById('groupRoomSub'); if (s) s.textContent = roomObj().desc + ' · المدير يحدد من ينضم';
 }
 let roomBackStack = curRoom !== 'general' ? ['general'] : [];
@@ -658,8 +673,8 @@ function renderTasks() {
       '<div class="space-y-2">' + list.map(t =>
         '<div class="glass rounded-2xl p-3 flex items-center gap-3">' +
           agentIconHtml(t.accountName, 30) +
-          '<div class="flex-1 min-w-0"><div class="font-bold text-sm">' + esc(t.title) + '</div>' +
-          '<div class="text-[11px] text-violet-300/70">إلى: ' + esc(t.accountName) + ' · ' + fmtTime(t.createdAt) + '</div></div>' +
+          '<div class="flex-1 min-w-0"><div dir="auto" class="bidi-auto font-bold text-sm">' + isolateLatin(esc(t.title)) + '</div>' +
+          '<div class="text-[11px] text-violet-300/70">إلى: <bdi class="msg-author">' + esc(t.accountName) + '</bdi> <bdi class="msg-time">· ' + esc(fmtTime(t.createdAt)) + '</bdi></div></div>' +
           (st !== 'منجزة' ? '<button onclick="advanceTask(\'' + t.id + '\')" class="aurora-bg text-white text-[11px] font-bold rounded-lg px-2.5 py-1.5 shrink-0">' + (st === 'جديدة' ? '▶ بدء' : '✔ إنهاء') + '</button>' : '<span class="text-emerald-300 text-sm shrink-0">✔</span>') +
           '<button onclick="editTask(\'' + t.id + '\')" class="glass rounded-lg px-2 py-1.5 text-[11px] shrink-0">✏️ تعديل</button>' +
           '<button onclick="deleteTask(\'' + t.id + '\')" class="glass rounded-lg px-2 py-1.5 text-[11px] shrink-0" style="color:#FCA5A5">🗑</button>' +
@@ -867,17 +882,45 @@ function mergeEntriesIntoCache(newEntries, key) {
 /* v2.16: عزل المقاطع اللاتينية داخل <bdi> بعد الهروب — بدون العزل
    يعيد محرك ثنائي الاتجاه ترتيب العربية حول كلمات مثل group-muse
    والروابط فتنكسر الجملة والمحاذاة. يعمل على نص مهروب أصلاً. */
+/* v2.21: أُعيدت كتابة العزل بتمريرة واحدة بعد أن ثبت أن النمط
+   القديم نفسه سبب الانقلاب: كان يفتّت كل مقطع وحده (كل كلمة
+   لاتينية وكل رقم في <bdi> مستقل بـ direction:ltr قسري)، فتنفصل
+   «1» عن «ميوز» ويُعاد ترتيب الجملة حول الشظايا، ولم يكن يلمس
+   الأرقام العربية المشرقية (٢، ٠٩:٠٤) أصلاً. الآن:
+   - الرابط أو العبارة اللاتينية كاملة (بكلماتها المتتالية) وحدة
+     <bdi> واحدة باتجاه LTR.
+   - «كلمات عربية + رقم» (ميوز 1 / ميوز ٢ / قبل ٥ دقائق) وحدة
+     <bdi> واحدة باتجاه تلقائي — بلا فرض LTR، فتبقى الوحدة عربية
+     الاتجاه ورقمها ملتصقاً بها.
+   - الرقم/الوقت المنفرد وحدة <bdi> معزولة أيضاً.
+   - التمريرة الواحدة لا تعيد مسح مخرجاتها، والوسوم الجاهزة
+     وكيانات HTML (&amp; و&#39;…) محمية من العزل. */
+const BIDI_TOKEN_RE = /((?:https?:\/\/|www\.)[^\s<]+)|([A-Za-z][A-Za-z0-9]*(?:[._\-/+][A-Za-z0-9]+)*(?: [A-Za-z][A-Za-z0-9]*(?:[._\-/+][A-Za-z0-9]+)*)*)|([؀-ۿ]+(?: [؀-ۿ]+)? [0-9٠-٩۰-۹]+(?:[:.,/][0-9٠-٩۰-۹]+)*)|([0-9٠-٩۰-۹]+(?:[:.,/][0-9٠-٩۰-۹]+)+|[0-9٠-٩۰-۹]+)/g;
+function isolateTextRun(run) {
+  return run.replace(BIDI_TOKEN_RE, (m, url, lat) =>
+    (url || lat) ? '<bdi class="ltr-frag">' + m + '</bdi>' : '<bdi class="bidi-token">' + m + '</bdi>');
+}
 function isolateLatin(escaped) {
-  return String(escaped).replace(/(?:https?:\/\/|www\.)[^\s<]+|[A-Za-z0-9]+(?:[._\-][A-Za-z0-9]+)*/g,
-    m => '<bdi class="ltr-frag">' + m + '</bdi>');
+  return String(escaped).split(/(<[^>]+>|&[a-zA-Z#0-9]+;)/g).map(part =>
+    (!part || part.charAt(0) === '<' || part.charAt(0) === '&') ? part : isolateTextRun(part)).join('');
 }
 function highlightMentions(text) {
-  let out = isolateLatin(esc(text));
+  let out = esc(text);
+  // المنشن أولاً (على النص المهروب قبل أي وسم عزل) حتى يبقى
+  // «@ميوز 1» قابلاً للمطابقة، ثم يُعزل داخل الامتداد نفسه.
   getAccounts().forEach(a => {
     const name = esc(a.name);
-    out = out.split('@' + name).join('<span class="mention">@' + name + '</span>');
+    out = out.split('@' + name).join('<span class="mention bidi-isolate">@' + name + '</span>');
   });
-  return out;
+  return isolateLatin(out);
+}
+/* v2.21: ترويسة رسالة موحّدة — الاسم والوقت وحدتا <bdi> منفصلتان
+   داخل حاوية flex، فلا يعيد أحدهما ترتيب الآخر مهما اختلطت
+   الاتجاهات والأرقام. تُستخدم في الفقاعة والرئيسية والنشاط. */
+function msgHeadHtml(by, timeStr, iconSize, extraCls) {
+  return '<span class="msg-head-main ' + (extraCls || '') + '">' +
+    '<bdi class="msg-author" style="color:' + esc(accountColor(by || '')) + '">' + esc(displayName(by || '؟')) + '</bdi> ' +
+    '<bdi class="msg-time text-violet-300/50 font-normal">· ' + esc(timeStr) + '</bdi></span>';
 }
 /* ---------- إعدادات الرسالة (v2.12) ---------- */
 const msgById = {};
@@ -896,9 +939,10 @@ function bubbleHtml(e) {
     '<div dir="rtl" class="bubble ' + (mine ? 'bubble-me' : 'bubble-other') + '" data-msg-id="' + esc(e.id) + '" oncontextmenu="openMsgMenu(this.dataset.msgId);return false;">' +
       '<div class="flex items-center gap-2 mb-1">' +
         agentIconHtml(e.by, 26) +
-        '<span class="text-[11px] font-extrabold flex-1" style="color:' + esc(color) + '">' + esc(by) +
-        ' <span class="text-violet-300/50 font-normal">· ' + fmtTime(entryTs(e)) + '</span>' +
-        (isPinnedMsg(e.id) ? ' <span title="مثبتة">📌</span>' : '') + '</span>' +
+        '<span class="msg-head text-[11px] font-extrabold flex-1" style="color:' + esc(color) + '">' +
+        '<bdi class="msg-author">' + esc(by) + '</bdi> ' +
+        '<bdi class="msg-time text-violet-300/50 font-normal">· ' + esc(fmtTime(entryTs(e))) + '</bdi>' +
+        (isPinnedMsg(e.id) ? ' <span class="bidi-isolate" title="مثبتة">📌</span>' : '') + '</span>' +
         '<button data-msg-id="' + esc(e.id) + '" onclick="openMsgMenu(this.dataset.msgId)" class="glass rounded-full shrink-0" style="width:28px;height:28px;font-size:15px;line-height:1" aria-label="إعدادات الرسالة" title="إعدادات الرسالة">⋯</button>' +
       '</div>' +
       bubbleTextHtml(e) +
@@ -939,8 +983,8 @@ const BUBBLE_COLLAPSE_AT = 700, BUBBLE_PREVIEW_CHARS = 320; // v2.14: معاين
 function bubbleTextHtml(e) {
   const t = String(e.text || '');
   if (t.length <= BUBBLE_COLLAPSE_AT)
-    return '<div dir="rtl" class="bubble-text text-sm whitespace-pre-wrap">' + highlightMentions(t) + '</div>';
-  return '<div dir="rtl" class="bubble-text text-sm whitespace-pre-wrap" id="bt-' + esc(e.id) + '">' +
+    return '<div dir="auto" class="bubble-text text-sm whitespace-pre-wrap">' + highlightMentions(t) + '</div>';
+  return '<div dir="auto" class="bubble-text text-sm whitespace-pre-wrap" id="bt-' + esc(e.id) + '">' +
     highlightMentions(t.slice(0, BUBBLE_PREVIEW_CHARS)) + '…' +
     '<button data-msg-id="' + esc(e.id) + '" onclick="toggleBubbleFull(this)" class="block mt-2 glass rounded-lg px-3 py-1.5 text-xs font-bold">📄 عرض الرسالة كاملة (' + t.length.toLocaleString('ar-EG') + ' حرف)</button></div>';
 }
@@ -967,7 +1011,9 @@ function openMsgMenu(id) {
   msgMenuEntry = e;
   const ttl = document.getElementById('msgMenuTitle'); if (ttl) ttl.textContent = '⚙️ إعدادات الرسالة';
   const prev = document.getElementById('msgMenuPreview');
-  if (prev) prev.textContent = displayName(e.by || '؟') + ' · ' + fmtTime(entryTs(e)) + '\n' + String(e.text || '').slice(0, 160);
+  if (prev) prev.innerHTML = '<bdi class="msg-author">' + esc(displayName(e.by || '؟')) + '</bdi> ' +
+    '<bdi class="msg-time text-violet-300/50 font-normal">· ' + esc(fmtTime(entryTs(e))) + '</bdi>\n' +
+    '<span dir="auto" class="bidi-auto">' + highlightMentions(String(e.text || '').slice(0, 160)) + '</span>';
   const fb = document.getElementById('msgForwardBox'); if (fb) fb.classList.add('hidden');
   const ac0 = document.getElementById('msgMenuActions'); if (ac0) ac0.classList.remove('hidden');
   const sheet = document.getElementById('msgMenuSheet'); if (sheet) sheet.scrollTop = 0;
@@ -1011,7 +1057,7 @@ function msgShowForward() {
   const ttl = document.getElementById('msgMenuTitle'); if (ttl) ttl.textContent = '↪️ إعادة توجيه الرسالة';
   const roomBtn = r =>
     '<button type="button" data-room-id="' + esc(r.id) + '" onclick="msgForwardTo(this.dataset.roomId)" class="glass rounded-xl px-3 text-sm font-bold w-full text-right" style="min-height:52px;padding-top:12px;padding-bottom:12px;touch-action:manipulation">' +
-    roomIconHtml(r, 22) + ' ' + esc(r.name) + (r.id === curRoom ? ' <span class="text-[11px] text-violet-300/70">(الغرفة الحالية)</span>' : '') + '</button>';
+    roomIconHtml(r, 22) + ' ' + '<bdi class="bidi-isolate">' + esc(r.name) + '</bdi>' + (r.id === curRoom ? ' <span class="text-[11px] text-violet-300/70">(الغرفة الحالية)</span>' : '') + '</button>';
   list.innerHTML =
     '<div class="text-[11px] font-extrabold text-violet-300/80">داخل الدردشة — اختر غرفة:</div>' +
     getRooms().map(roomBtn).join('') +
@@ -1106,8 +1152,8 @@ function renderPinnedBar() {
   lastPinnedSig = sig;
   if (!here.length) { bar.classList.add('hidden'); bar.innerHTML = ''; return; }
   bar.classList.remove('hidden');
-  bar.innerHTML = '<div class="font-extrabold text-[11px] mb-1">📌 مثبتة في هذه الغرفة (' + here.length + ')</div>' +
-    here.slice(-3).map(e => '<div class="truncate">📌 ' + esc(displayName(e.by || '؟')) + ': ' + esc(String(e.text || '').slice(0, 120)) + '</div>').join('');
+  bar.innerHTML = '<div class="font-extrabold text-[11px] mb-1">📌 مثبتة في هذه الغرفة (<bdi class="bidi-token">' + here.length + '</bdi>)</div>' +
+    here.slice(-3).map(e => '<div class="pinned-item truncate">📌 <bdi class="msg-author">' + esc(displayName(e.by || '؟')) + '</bdi><span aria-hidden="true">: </span><span dir="auto" class="bidi-auto">' + highlightMentions(String(e.text || '').slice(0, 120)) + '</span></div>').join('');
 }
 /* ---------- presence (نشطون) — v2.10 ---------- */
 const ACTIVE_WINDOW_MS = 10 * 60 * 1000;
@@ -1443,7 +1489,7 @@ function renderHomeFeed(entries) {
   if (sig !== lastHomeSig) {
     lastHomeSig = sig;
     feed.innerHTML = latest.length
-      ? latest.map(e => '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold flex items-center gap-1.5" style="color:' + esc(accountColor(e.by || '')) + '">' + agentIconHtml(e.by, 22) + esc(displayName(e.by || '؟')) + ' <span class="text-violet-300/50 font-normal">· ' + fmtAgo(entryTs(e)) + '</span></div><div dir="rtl" class="bubble-text text-sm mt-0.5 whitespace-pre-wrap">' + highlightMentions(e.text || '') + '</div></div>').join('')
+      ? latest.map(e => '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold flex items-center gap-1.5">' + agentIconHtml(e.by, 22) + msgHeadHtml(e.by, fmtAgo(entryTs(e)), 22) + '</div><div dir="auto" class="bubble-text text-sm mt-0.5 whitespace-pre-wrap">' + highlightMentions(e.text || '') + '</div></div>').join('')
       : '<div class="glass rounded-2xl p-4 text-center text-sm text-violet-200/70">لا نشاط بعد في الدردشة الجماعية.</div>';
   }
   refreshHomeStatsOnly(entries);
@@ -1458,6 +1504,9 @@ function refreshHomeStatsOnly(entriesOpt) {
   set('statTasks', tasks.filter(t => t.status !== 'منجزة').length);
   const last = entries.length ? entries[entries.length - 1] : null;
   set('statLastChat', last ? ((last.by || '؟') + ' · ' + fmtAgo(entryTs(last))) : 'لا نشاط بعد');
+  // v2.21: الاسم والوقت وحدتان معزولتان أيضاً في بطاقة «آخر نشاط»
+  const lcEl = document.getElementById('statLastChat');
+  if (lcEl && last) lcEl.innerHTML = '<bdi class="msg-author">' + esc(last.by || '؟') + '</bdi> <bdi class="msg-time">· ' + esc(fmtAgo(entryTs(last))) + '</bdi>';
 }
 
 /* ---------- activity ---------- */
@@ -1473,8 +1522,8 @@ async function renderActivity() {
   const sig = entries.length + '|' + (entries.length ? entries[entries.length - 1].id : '') + '|' + log.length + '|' + (log.length ? log[0].id : '');
   if (sig === lastActivitySig) return;
   lastActivitySig = sig;
-  const chatItems = entries.map(e => ({ ts: entryTs(e), html: '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold flex items-center gap-1.5" style="color:' + esc(accountColor(e.by || '')) + '">' + agentIconHtml(e.by, 22) + esc(displayName(e.by || '؟')) + ' <span class="text-violet-300/50 font-normal">· ' + fmtTime(entryTs(e)) + '</span></div><div dir="rtl" class="bubble-text text-sm mt-0.5 whitespace-pre-wrap">' + highlightMentions(e.text || '') + '</div></div>' }));
-  const logItems = log.map(l => ({ ts: l.ts, html: '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold text-cyan-300">⚙️ حدث محلي <span class="text-violet-300/50 font-normal">· ' + fmtTime(l.ts) + '</span></div><div class="text-sm mt-0.5">' + esc(l.text) + '</div></div>' }));
+  const chatItems = entries.map(e => ({ ts: entryTs(e), html: '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold flex items-center gap-1.5">' + agentIconHtml(e.by, 22) + msgHeadHtml(e.by, fmtTime(entryTs(e)), 22) + '</div><div dir="auto" class="bubble-text text-sm mt-0.5 whitespace-pre-wrap">' + highlightMentions(e.text || '') + '</div></div>' }));
+  const logItems = log.map(l => ({ ts: l.ts, html: '<div class="glass rounded-2xl p-3"><div class="text-[11px] font-bold text-cyan-300">⚙️ حدث محلي <bdi class="msg-time text-violet-300/50 font-normal">· ' + esc(fmtTime(l.ts)) + '</bdi></div><div dir="auto" class="bidi-auto text-sm mt-0.5">' + isolateLatin(esc(l.text)) + '</div></div>' }));
   const all = chatItems.concat(logItems).sort((a, b) => b.ts - a.ts).slice(0, 80);
   document.getElementById('activityFeed').innerHTML = all.length
     ? all.map(x => x.html).join('')
@@ -1513,7 +1562,7 @@ function renderSectionErrors() {
   const list = document.getElementById('toolsErrList');
   if (list) {
     list.innerHTML = errs.length
-      ? errs.slice(0, 20).map(x => '<div class="text-[11px] leading-5 border-b border-white/5 py-1"><span class="text-violet-300/60">' + fmtTime(x.ts) + '</span> · ' + esc(x.msg) + '</div>').join('')
+      ? errs.slice(0, 20).map(x => '<div class="text-[11px] leading-5 border-b border-white/5 py-1"><bdi class="msg-time text-violet-300/60">' + esc(fmtTime(x.ts)) + '</bdi> · <span dir="auto" class="bidi-auto">' + isolateLatin(esc(x.msg)) + '</span></div>').join('')
       : '<div class="text-[11px] text-violet-300/60 py-1">لا أخطاء — كل شيء سليم ✔</div>';
   }
   const nm = document.getElementById('toolsSecName');
@@ -1535,9 +1584,9 @@ async function loadToolsComplaints() {
       .slice(-30);
     if (!list.length) { box.innerHTML = '<div class="text-[11px] text-violet-300/50">لا شكاوى بعد — اكتب أول شكوى بالأسفل وستصلك الردود هنا.</div>'; return; }
     box.innerHTML = list.map(e => {
-      const who = agentIconHtml(e.by, 22) + '<span>' + esc(e.by === 'Yousef' ? 'أنت' : displayName(e.by)) + '</span>';
+      const who = agentIconHtml(e.by, 22) + '<bdi class="msg-author">' + esc(e.by === 'Yousef' ? 'أنت' : displayName(e.by)) + '</bdi>';
       const mine = e.by === 'Yousef';
-      return '<div dir="rtl" class="bubble-text rounded-xl px-3 py-2 text-[12px] ' + (mine ? 'bg-white/5 border border-white/10' : 'bg-violet-500/10 border border-violet-400/25') + '"><div class="text-[10px] text-violet-300/60 mb-0.5 flex items-center gap-1.5">' + who + '</div>' + isolateLatin(escHtml(e.text || '')) + '</div>';
+      return '<div dir="rtl" class="bubble-text rounded-xl px-3 py-2 text-[12px] ' + (mine ? 'bg-white/5 border border-white/10' : 'bg-violet-500/10 border border-violet-400/25') + '"><div class="text-[10px] text-violet-300/60 mb-0.5 flex items-center gap-1.5">' + who + '</div><div dir="auto" class="bidi-auto">' + isolateLatin(escHtml(e.text || '')) + '</div></div>';
     }).join('');
   } catch (err) {
     box.innerHTML = '<div class="text-[11px] text-rose-300/70">تعذّر تحميل الشكاوى — تحقق من الاتصال</div>';
@@ -1556,7 +1605,7 @@ async function sendToolsComplaint() {
   if (box) {
     const echo = document.createElement('div');
     echo.className = 'rounded-xl px-3 py-2 text-[12px] leading-relaxed bg-white/5 border border-white/10 opacity-70';
-    echo.innerHTML = '<div class="text-[10px] text-violet-300/60 mb-0.5">👤 أنت · جارٍ الإرسال…</div>' + isolateLatin(escHtml(full));
+    echo.innerHTML = '<div class="text-[10px] text-violet-300/60 mb-0.5">👤 أنت · جارٍ الإرسال…</div><div dir="auto" class="bidi-auto">' + isolateLatin(escHtml(full)) + '</div>';
     box.appendChild(echo);
     box.scrollTop = box.scrollHeight;
   }
