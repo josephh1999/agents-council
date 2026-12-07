@@ -1,5 +1,5 @@
 /* ============================================================
-   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.19
+   الحسابات المتعددة - مجلس الوكلاء — الإصدار 2.20
    Multi-account council: accounts, group chat (bridge), tasks, activity.
    v2.8 (إصلاح التعليق والبطء — بنمط مركز القيادة): طبقة بيانات واحدة
    بحلقة رئيسة موحّدة كل ٥ ثوانٍ، معالجة تزايدية بعلامة مائية (لا يُلمس
@@ -55,6 +55,11 @@
    v2.19: إعادة التوجيه بنمط واتساب (أمر المدير): منتقي وجهة —
    غرفة داخل الدردشة أو «خارج الدردشة» مشاركة/نسخ — والرسالة
    المُعاد توجيهها لا تظهر أبداً في مربع النص ولا تمسّ مسودته.
+   v2.20: إشعارات FCM الفورية (بنمط مركز القيادة 1.1.46): تسجيل
+   رمز جهاز المدير في خادم studio-fcm من زر «🔔 تفعيل الإشعارات»
+   في القائمة الجانبية، ليصله إشعار FCM فوري حتى والتطبيق مغلق.
+   مكتبتا Firebase تُحمَّلان كسولاً عند الحاجة فقط، وعامل خدمة
+   FCM مستقل بنطاقه الخاص بجانب sw.js دون تعارض.
    ============================================================ */
 
 const BRIDGE_BASE = 'https://studio-bridge.jalyazidiie.workers.dev';
@@ -1910,8 +1915,185 @@ window.addEventListener('popstate', () => {
   armPhoneBackGuard();
 });
 
+/* ---------- إشعارات FCM الفورية (Firebase Cloud Messaging) — v2.20 ----------
+   بنمط مركز القيادة 1.1.46: تسجيل رمز جهاز المدير في خادم studio-fcm
+   ليصله إشعار FCM فوري حتى والتطبيق مغلق. مكتبتا Firebase (compat)
+   تُحمَّلان كسولاً فقط عند الحاجة — نقر زر التفعيل في القائمة الجانبية
+   أو تجديد صامت عند فتح التطبيق بعد تفعيل سابق — فلا تُبطئان الإقلاع.
+   إعدادات Firebase ومفتاح VAPID قيم ويب علنية (آمنة في كود العميل)،
+   ومفتاح الدخول هو نفسه BRIDGE_KEY المستعمل في كل نداءات الجسر. */
+const FCM_CONFIG = {
+  apiKey: 'AIzaSyDInscJDxha13NmAO6BYZ2JaKu1VxDS33g',
+  authDomain: 'yazidi-apps.firebaseapp.com',
+  projectId: 'yazidi-apps',
+  storageBucket: 'yazidi-apps.firebasestorage.app',
+  messagingSenderId: '1199195140',
+  appId: '1:1199195140:web:e5bddfe22462c174572151'
+};
+const FCM_VAPID_KEY = 'BC1JMqTNIPdb9by-RoFnhrSkXTaTePl3KtxVSwf6d_xVnaUOol-tOeAyNmbn2yeWmSfzl1PVAsQ_BMxjIGVKiMQ';
+const FCM_REGISTER_URLS = [
+  'https://studio-fcm.jalyazidiie.workers.dev/fcm/register',
+  'https://studio-broker.vercel.app/api/fcm/fcm/register'
+];
+const FCM_ENABLED_KEY = 'council_fcm_enabled';
+let _fcmMessaging = null;
+let _fcmSwReg = null;
+let _fcmSdkPromise = null;
+let _fcmForegroundWired = false;
+
+/* تنبيه عابر بسيط بروح واجهة المجلس (زجاجي بنفسجي) — لا يوجد نظام
+   تنبيهات عابرة جاهز في المجلس، فهذا أخفّ إضافة متسقة مع واجهته. */
+function councilToast(msg) {
+  let el = document.getElementById('fcmToast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'fcmToast';
+    el.className = 'glass';
+    el.style.cssText = 'position:fixed;bottom:92px;left:50%;transform:translateX(-50%);z-index:80;max-width:88vw;padding:8px 16px;border-radius:9999px;font-size:13px;font-weight:700;color:#EDE9FE;opacity:0;pointer-events:none;transition:opacity .25s';
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.style.opacity = '1';
+  clearTimeout(el._hideTimer);
+  el._hideTimer = setTimeout(() => { el.style.opacity = '0'; }, 3500);
+}
+
+function fcmLoadScript(src) {
+  return new Promise(function (resolve, reject) {
+    if (document.querySelector('script[src="' + src + '"]')) { resolve(); return; }
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = function () { resolve(); };
+    s.onerror = function () { reject(new Error('تعذّر تحميل ' + src)); };
+    document.head.appendChild(s);
+  });
+}
+
+async function fcmLoadSdk() {
+  if (window.firebase && window.firebase.messaging) return window.firebase;
+  if (_fcmSdkPromise) return _fcmSdkPromise;
+  _fcmSdkPromise = (async function () {
+    await fcmLoadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
+    await fcmLoadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js');
+    if (!window.firebase || !window.firebase.messaging) throw new Error('مكتبة Firebase لم تُحمَّل');
+    if (!window.firebase.apps.length) window.firebase.initializeApp(FCM_CONFIG);
+    return window.firebase;
+  })();
+  try { return await _fcmSdkPromise; }
+  catch (e) { _fcmSdkPromise = null; throw e; }
+}
+
+async function fcmSetup() {
+  if (_fcmMessaging && _fcmSwReg) return { messaging: _fcmMessaging, registration: _fcmSwReg };
+  const fb = await fcmLoadSdk();
+  if (!('serviceWorker' in navigator)) throw new Error('المتصفح لا يدعم عمال الخدمة');
+  _fcmSwReg = await navigator.serviceWorker.register('./firebase-messaging-sw.js', { scope: './firebase-cloud-messaging-push-scope' });
+  _fcmMessaging = fb.messaging();
+  fcmWireForeground();
+  return { messaging: _fcmMessaging, registration: _fcmSwReg };
+}
+
+function fcmWireForeground() {
+  if (_fcmForegroundWired || !_fcmMessaging) return;
+  _fcmForegroundWired = true;
+  try {
+    _fcmMessaging.onMessage(function (payload) {
+      const n = (payload && payload.notification) || {};
+      const d = (payload && payload.data) || {};
+      const title = n.title || d.title || 'إشعار جديد';
+      const body = n.body || d.body || '';
+      councilToast('🔔 ' + title + (body ? ' — ' + body : ''));
+    });
+  } catch (e) { /* الرسائل الأمامية اختيارية — الخلفية تعمل عبر عامل الخدمة */ }
+}
+
+// شبكة المدير لا تحلّ نطاقات workers.dev على هاتفه: نجرّب العنوان المباشر
+// أولاً، وعند فشل شبكي أو مهلة أو ردّ غير ناجح ننتقل لوكيل Vercel — بنفس
+// نمط العناوين الاحتياطية المستعمل في نداءات الجسر ببقية التطبيق. لكل
+// محاولة مهلة إلغاء خاصة بها (8 ثوانٍ) عبر AbortController مستقل.
+async function fcmTryRegister(url, headers, body) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(function () { ctrl.abort(); }, 8000);
+  try {
+    return await fetch(url, { method: 'POST', headers: headers, body: body, signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fcmPostRegister(headers, body) {
+  let lastErr = null;
+  for (const url of FCM_REGISTER_URLS) {
+    try {
+      const res = await fcmTryRegister(url, headers, body);
+      if (res && res.ok) return res;
+      lastErr = new Error('خادم تسجيل FCM ردّ ' + (res ? res.status : 'بلا رد'));
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error('تعذّر الاتصال بخادم تسجيل FCM');
+}
+
+async function fcmRegisterToken(token) {
+  return fcmPostRegister(
+    { 'Content-Type': 'application/json', 'X-Entry-Key': BRIDGE_KEY },
+    JSON.stringify({ token: token, app: 'council', label: 'council' })
+  );
+}
+
+function updateFcmButton() {
+  const btn = document.getElementById('fcmNotifyBtn');
+  if (!btn) return;
+  let enabled = false;
+  try { enabled = localStorage.getItem(FCM_ENABLED_KEY) === '1' && ('Notification' in window) && Notification.permission === 'granted'; } catch (e) {}
+  btn.textContent = enabled ? '🔔 الإشعارات مفعّلة ✓' : '🔔 تفعيل الإشعارات';
+}
+
+async function enableNotifications() {
+  if (!('Notification' in window) || !('serviceWorker' in navigator)) {
+    councilToast('⚠️ هذا المتصفح لا يدعم إشعارات الويب');
+    secError(currentScreen, 'تفعيل FCM: المتصفح لا يدعم إشعارات الويب');
+    return;
+  }
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') {
+      councilToast('⚠️ إذن الإشعارات مرفوض — فعّله من إعدادات المتصفح لهذا الموقع');
+      secError(currentScreen, 'تفعيل FCM: إذن الإشعارات مرفوض من المستخدم/المتصفح');
+      updateFcmButton();
+      return;
+    }
+    councilToast('🔔 جارٍ تفعيل إشعارات FCM…');
+    const setup = await fcmSetup();
+    const token = await setup.messaging.getToken({ vapidKey: FCM_VAPID_KEY, serviceWorkerRegistration: setup.registration });
+    if (!token) throw new Error('لم يصدر رمز FCM من المتصفح');
+    await fcmRegisterToken(token);
+    try { localStorage.setItem(FCM_ENABLED_KEY, '1'); } catch (e) {}
+    councilToast('🔔 فُعّلت إشعارات FCM على هذا الجهاز ✓');
+    logEvent('🔔 فُعّلت إشعارات FCM الفورية على هذا الجهاز');
+    updateFcmButton();
+  } catch (e) {
+    councilToast('⚠️ تعذّر تفعيل إشعارات FCM — حاول مجدداً');
+    secError(currentScreen, 'فشل تفعيل FCM: ' + ((e && e.message) || e));
+    updateFcmButton();
+  }
+}
+
+async function initFcmPush() {
+  updateFcmButton();
+  // تجديد صامت عند الفتح: فقط إن فُعّلت سابقاً والإذن ما زال ممنوحاً.
+  let enabled = false;
+  try { enabled = localStorage.getItem(FCM_ENABLED_KEY) === '1'; } catch (e) {}
+  if (!enabled) return;
+  if (!('Notification' in window) || Notification.permission !== 'granted' || !('serviceWorker' in navigator)) return;
+  try {
+    const setup = await fcmSetup();
+    const token = await setup.messaging.getToken({ vapidKey: FCM_VAPID_KEY, serviceWorkerRegistration: setup.registration });
+    if (token) await fcmRegisterToken(token);
+  } catch (e) { /* صامت — التجديد التلقائي لا يزعج المدير عند أي فشل شبكة */ }
+}
+
 /* ---------- init ---------- */
-document.addEventListener('DOMContentLoaded', () => { purgeRoomCaches(); initAuth(); });
+document.addEventListener('DOMContentLoaded', () => { purgeRoomCaches(); initAuth(); initFcmPush(); });
 /* v2.8: عند عودة التبويب للواجهة — تحديث فوري + إعادة تجربة قاعدة
    الجسر الأساسية إن كنا على البديلة (بنمط مركز القيادة). */
 document.addEventListener('visibilitychange', () => {
